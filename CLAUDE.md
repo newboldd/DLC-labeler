@@ -95,8 +95,12 @@ camera, so the clustering feature is both cameras' MediaPipe crops side
 by side), saved to `dlc/{subject}/selection.json`.
 
 `N` walks them frame-major, then bodypart, then camera (thumb OS, thumb
-OD, index OS, index OD) — `guidedRows()` defines that order and the grid
-rows reuse it. `guidedBusy` drops clicks while the view is moving.
+OD, index OS, index OD) — `guidedRows()` defines that order. The grid
+does not: it is one row per bodypart, one column per frame, and a cell
+holds both cameras — half (yellow) when one is placed, done (green) when
+both are. Four rows of mostly-empty squares made 30 frames look like 120
+chores; two rows make it look like 30 fingers to find twice. Clicking a
+cell goes to whichever camera still needs it. `guidedBusy` drops clicks while the view is moving.
 `bodypart_joints` in session info maps each bodypart to the landmark the
 zoom aims at, matched by name server-side. Auto-advance is off by
 default, remembered in `localStorage`.

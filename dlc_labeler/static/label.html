@@ -56,8 +56,9 @@
             border: 3px solid var(--orange); border-radius: 2px;
         }
 
-        /* The guided grid: one row per point to place, one column per
-         * selected frame, so "what is left to do" is one glance. */
+        /* The guided grid: one row per bodypart, one column per
+         * selected frame, so "what is left to do" is one glance. A cell
+         * holds both cameras — half when one of them is placed. */
         .grid-container {
             padding: 6px 10px 8px; overflow: auto; flex-shrink: 0;
             max-height: 30vh; background: var(--bg-card);
@@ -65,7 +66,7 @@
         }
         #pointGrid { display: grid; gap: 2px; width: max-content; }
         #pointGrid .rlabel {
-            font-size: 10px; color: var(--text-muted); padding-right: 8px;
+            font-size: 11px; color: var(--text-muted); padding-right: 8px;
             white-space: nowrap; text-align: right; line-height: 15px;
         }
         #pointGrid .chdr {
@@ -77,6 +78,7 @@
             border: 1px solid var(--border); background: var(--bg);
         }
         #pointGrid .cell:hover { border-color: var(--blue); }
+        #pointGrid .cell.half { background: #ffc107; border-color: #ffc107; }
         #pointGrid .cell.done { background: var(--green); border-color: var(--green); }
         #pointGrid .cell.current {
             outline: 2px solid var(--blue); outline-offset: 1px;
@@ -176,6 +178,6 @@
     </div>
 
     <script src="/static/js/nav.js?v=3"></script>
-    <script src="/static/js/label.js?v=13" type="module"></script>
+    <script src="/static/js/label.js?v=14" type="module"></script>
 </body>
 </html>

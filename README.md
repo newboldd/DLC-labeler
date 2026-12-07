@@ -144,9 +144,10 @@ and a **Back to target** button (`B`) whenever you are on a frame that
 cannot be labeled, and going back keeps your zoom and pan so the
 comparison survives the trip.
 
-The grid under the video is one row per point and one column per
-selected frame, so what is left is one glance; click any cell to jump
-there. The thumb-index trace stays visible, because whether a frame is
+The grid under the video is one row per finger and one column per
+selected frame, so what is left is one glance. A cell covers both
+cameras: yellow when one of them is placed, green when both are. Click
+one to jump to whichever camera still needs it. The thumb-index trace stays visible, because whether a frame is
 worth labeling often shows up there first. **MediaPipe landmarks** in
 the sidebar draws the hand over the frame; the zoom uses the landmarks
 either way.

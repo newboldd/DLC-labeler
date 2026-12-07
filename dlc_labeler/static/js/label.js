@@ -438,6 +438,13 @@ async function gotoFrame(frame, opts = {}) {
     currentTrialIdx = trialIdx;
     setNavState({ frame, trialIdx, side: currentSide, subjectId });
 
+    // Say where we are going before the decode, not after it: a seek to
+    // another selected frame otherwise wears the off-target border for
+    // as long as the frame takes to load, which is exactly the frames
+    // that are never off target.
+    adoptTargetFromView();
+    updateTargetBanner();
+
     if (trialChanged || opts.force || !mpTrial || mpTrial.trial_idx !== trialIdx) {
         await loadMpTrial(trialIdx);
         renderTrialButtons(trials, trialIdx, pickTrial);
@@ -1154,14 +1161,6 @@ function promptForActivePoint() {
     if (pt) setLabelInfo(`Place ${pt.bp} (${pt.side}) — frame ${currentFrame}`);
 }
 
-function activePointIndex() {
-    const pt = activePoint();
-    if (!pt) return null;
-    const i = guidedPoints().findIndex(p => p.frameIdx === pt.frameIdx
-        && p.side === pt.side && p.bp === pt.bp);
-    return i < 0 ? null : i;
-}
-
 /* Arriving on a selected frame makes it the frame being labeled.
  *
  * Getting there by any means — the arrows, the grid, the camera toggle,
@@ -1269,37 +1268,51 @@ async function goToNextPoint() {
     await goToPoint(pt);
 }
 
+/* One row per bodypart, one column per selected frame.
+ *
+ * A cell is the finger on that frame, both cameras at once: empty, half
+ * (one camera placed) or done. Four rows of mostly-empty squares made a
+ * 30-frame set look like 120 chores; two rows make it look like what it
+ * is, which is 30 fingers to find twice. The walk underneath is still
+ * per camera — only the picture of it is folded. */
 function renderPointGrid() {
     const host = el('pointGrid');
     if (!host) return;
-    const rows = guidedRows();
     const frames = (selection && selection.frames) || [];
+    const cams = cameraNames.slice(0, singleCamera() ? 1 : 2);
     host.style.gridTemplateColumns = `auto repeat(${frames.length}, 15px)`;
 
     const cells = ['<span></span>'];
     frames.forEach((f, i) => cells.push(
         `<span class="chdr" title="frame ${f.global_frame}">${i + 1}</span>`));
 
-    const curIdx = activePointIndex();
-    const pts = guidedPoints();
-    for (const row of rows) {
-        cells.push(`<span class="rlabel">${row.side} ${row.bp}</span>`);
+    const active = activePoint();
+    for (const bp of bodyparts) {
+        cells.push(`<span class="rlabel">${bp[0].toUpperCase()}${bp.slice(1)}</span>`);
         frames.forEach((f, frameIdx) => {
-            const pt = { frameIdx, side: row.side, bp: row.bp, frame: f };
-            const i = pts.findIndex(p => p.frameIdx === frameIdx
-                && p.side === row.side && p.bp === row.bp);
-            const done = pointDone(pt);
-            cells.push(`<span class="cell${done ? ' done' : ''}`
-                + `${i === curIdx ? ' current' : ''}" data-pt="${i}"`
-                + ` title="frame ${f.global_frame} · ${row.side} ${row.bp}`
-                + `${done ? ' · placed' : ''}"></span>`);
+            const placed = cams.filter(s => hasLabel(f.global_frame, s, bp));
+            const cls = !placed.length ? ''
+                : placed.length === cams.length ? ' done' : ' half';
+            const here = !!active && active.frameIdx === frameIdx
+                && active.bp === bp;
+            cells.push(`<span class="cell${cls}${here ? ' current' : ''}"`
+                + ` data-frame="${frameIdx}" data-bp="${bp}"`
+                + ` title="frame ${f.global_frame} · ${bp} · `
+                + `${placed.length ? placed.join(' and ') + ' placed'
+                                   : 'not placed'}"></span>`);
         });
     }
     host.innerHTML = cells.join('');
-    host.querySelectorAll('[data-pt]').forEach(c =>
+    host.querySelectorAll('[data-frame]').forEach(c =>
         c.addEventListener('click', () => {
-            const pt = guidedPoints()[parseInt(c.dataset.pt, 10)];
-            if (pt) goToPoint(pt);
+            const frameIdx = parseInt(c.dataset.frame, 10);
+            const f = frames[frameIdx];
+            const bp = c.dataset.bp;
+            // Land on the camera that still needs it; on a finished cell,
+            // the first camera, since clicking one is asking to redo it.
+            const side = cams.find(s => !hasLabel(f.global_frame, s, bp))
+                || cams[0];
+            goToPoint({ frameIdx, side, bp, frame: f });
         }));
 }
 
@@ -1480,7 +1493,11 @@ function renderTrace() {
     const label = el('traceLabel');
 
     if (!series.length) {
-        label.textContent = 'Thumb-index distance — turn on a layer to plot it';
+        // Nothing to plot means no MediaPipe aperture for this trial and
+        // no finished frame of your own yet — not a layer left switched
+        // off, which this page has not had for a while.
+        label.textContent = 'Thumb-index distance — nothing to plot for this '
+                          + 'trial yet';
         return;
     }
 
