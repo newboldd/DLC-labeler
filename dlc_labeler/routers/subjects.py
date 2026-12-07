@@ -384,6 +384,22 @@ def sync_from_filesystem() -> dict:
                      subj.get("camera_mode") or settings.default_camera_mode))
                 created += 1
 
+        # Labels somebody else placed, which arrive as CSVs in the data
+        # directory rather than as rows in this database.  Here because
+        # pointing at a received folder is exactly when they should
+        # appear, and that is a sync.
+        imported = 0
+        from ..services.labelimport import import_subject_labels
+        for name in discovered:
+            row = db.execute("SELECT id FROM subjects WHERE name = ?",
+                             (name,)).fetchone()
+            if not row:
+                continue
+            try:
+                imported += import_subject_labels(db, row["id"], name)
+            except Exception as e:
+                logger.warning("Could not import labels for %s: %s", name, e)
+
         # Drop rows whose subject has neither a project nor any video
         # left on disk.  Anything still on disk stays listed.
         stale = 0
@@ -401,4 +417,4 @@ def sync_from_filesystem() -> dict:
                                row["name"], e)
 
     return {"created": created, "updated": updated, "removed": stale,
-            "total": len(discovered)}
+            "total": len(discovered), "labels_imported": imported}

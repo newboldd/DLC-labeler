@@ -1269,6 +1269,17 @@ async function goToNextPoint() {
         setLabelInfo('Every point in the selection is placed.');
         toast('Every point in the selection is placed — export for DLC '
             + 'training when ready.', 'ok');
+        // Nowhere to go next, but "nothing to place" is not "nothing to
+        // look at": a subject whose labels came with the data directory
+        // opens here, and landing on no frame at all gives somebody a
+        // blank canvas where the work they came to review should be.
+        // currentTrialIdx is -1 until a frame has actually been drawn,
+        // which is the only honest "we never went anywhere" signal:
+        // currentFrame starts at 0, which is also a real frame number.
+        if (currentTrialIdx < 0) {
+            const pts = guidedPoints();
+            if (pts.length) await goToPoint(pts[0]);
+        }
         return;
     }
     await goToPoint(pt);
