@@ -26,7 +26,6 @@ wheels/
 
 # Per-machine calibrations.  cam1_calibration.yaml is the shipped
 # example; a rig's own calibration belongs in the data directory.
-calibration/cam2_calibration.yaml
 calibration/camera1_recalibrated.yaml
 
 # OS
