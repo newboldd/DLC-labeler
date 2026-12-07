@@ -97,6 +97,18 @@ def startup():
     except Exception:
         logger.exception("Subject sync failed; the app will still start")
 
+@app.get("/__app")
+def app_identity():
+    """Who is answering on this port.
+
+    Movement Tracker defaults to the same 8080 and serves the same API
+    shape, so "something answered" is not enough for a launcher deciding
+    whether to open a window on it or start a server of its own. This
+    route is the one thing only this app has.
+    """
+    return {"app": "dlc-labeler", "version": app.version}
+
+
 @app.get("/favicon.ico")
 def favicon():
     """204 rather than a 404 in the log on every page load."""

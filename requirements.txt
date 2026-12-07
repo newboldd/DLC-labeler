@@ -19,6 +19,11 @@ pyyaml>=5.0
 # Bundled ffmpeg, so nothing has to be installed system-wide
 imageio-ffmpeg>=0.4.9
 
+# macOS only: the app bundle shows the page in a window of its own
+# (WKWebView) instead of a browser tab, so the Dock icon is the app's and
+# closing the window stops the server. Nothing else imports it.
+pyobjc-framework-WebKit>=9.0; sys_platform == "darwin"
+
 # Frame selection: DeepLabCut's own k-means frame picker is
 # MiniBatchKMeans from scikit-learn, so this app can reproduce the
 # selection without DeepLabCut installed.

@@ -16,21 +16,36 @@ and the points — is what the app is for.
 
 ## Install
 
-**macOS / Linux**
+**macOS** — double-click **DLC Labeler.app**. **Windows** — double-click
+**run.bat** once; after that use the **DLC Labeler** shortcut it puts on
+your desktop. **Linux** — `./setup.sh`.
 
-```bash
-./setup.sh
-```
+The first run installs what it needs. That part takes a few minutes and
+happens in a terminal window, because watching an install is better than
+watching nothing, and because if it fails that window is where it says
+so. Nothing else happens in a terminal.
 
-**Windows**
+## Running it
 
-```bat
-run.bat
-```
+It opens in a window of its own, with the app's icon, and you close it
+the way you close anything else — no terminal to keep open, no Ctrl+C,
+no browser tab that looks like it belongs to something else.
 
-Either one installs what it needs on first run and opens
-<http://localhost:8080>. On macOS you can also double-click
-**DLC Labeler.command** or **DLC Labeler.app**.
+Closing the window stops the app. Opening it again starts it again; if
+it is already running, you get another window on the same app rather
+than a second copy.
+
+A terminal still appears when there is something to read: the first
+install, and a start that failed, which opens a window with the log in
+it.
+
+On macOS, drag **DLC Labeler.app** to the Dock to keep it there. On
+Windows, right-click the desktop shortcut and choose **Pin to taskbar**;
+**make_shortcut.bat** rewrites that shortcut if it ever goes missing.
+
+If you would rather have the console — to watch the server, or because
+something is wrong — `./setup.sh` and `run.bat` still work exactly as
+they always did, and open the app in your normal browser.
 
 ### Where the data goes
 

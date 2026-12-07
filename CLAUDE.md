@@ -12,14 +12,39 @@ inference, corrections and refinement happen elsewhere.
 ## Quick start
 
 ```bash
-./setup.sh                 # install and run
+./setup.sh                 # install and run, with a console
 ./setup.sh --reinstall     # rebuild .venv from scratch
+./setup.sh --install-only  # install and stop (what the Mac app's first run uses)
 
 run.bat                    # Windows equivalent
+run.bat --background       # no console, no browser: what launch.ps1 starts
 ```
 
 Opens at http://localhost:8080. `.env` holds local config
 (`DLC_DATA_DIR`, `DLC_PORT`).
+
+### How it launches
+
+Clicking the icon gives a window of the app's own, with no terminal, and
+closing that window stops the server. The two platforms get there
+differently because they have to:
+
+- **macOS** — `DLC Labeler.app/Contents/MacOS/run` execs
+  `scripts/mac_app.py`, which starts uvicorn as a child and shows the
+  page in a **WKWebView**. The window belongs to this process, so the
+  Dock icon is the bundle's. PyObjC (`pyobjc-framework-WebKit`, macOS
+  only in requirements.txt) is what that needs.
+- **Windows** — the shortcut runs `scripts/launch.vbs` (hidden) →
+  `scripts/launch.ps1`, which starts `run.bat --background` hidden,
+  waits, and opens Edge or Chrome with `--app=` and a profile of its
+  own. `scripts/AppIdentity.cs` stamps the window and the shortcut with
+  one AppUserModelID so they are one taskbar button with the app's icon.
+  `scripts/make_shortcut.ps1` writes that shortcut.
+
+A terminal is still opened for the two things worth reading: the first
+install (minutes, and prompts to answer) and a start that failed (the
+log). `setup.sh` and `run.bat` on their own are unchanged — console,
+browser tab and all.
 
 ## Architecture
 
@@ -229,6 +254,25 @@ schema pass (which would otherwise be a silent no-op).
   `sys.argv[0]` is uvicorn's `__main__.py`, and re-execing that as a
   script puts uvicorn's package directory on `sys.path`, so the next
   `import logging` finds `uvicorn/logging.py` and the process dies.
+- **The window is the app, so losing it kills the server.** On Windows,
+  `AppIdentity.FindWindows` matches a window title by **prefix**, not
+  equality: the Settings page is titled `DLC Labeler — Settings`, and an
+  exact match would lose the window the moment somebody opened it, which
+  the launcher reads as the app having closed. On macOS the equivalent
+  is `windowWillClose_`. Either way, do not make a page whose title does
+  not start with `DLC Labeler`.
+- **`run.bat --background` must never `pause`.** There is no console to
+  press a key in, so a `pause` there is a hang that looks like a failed
+  start. Every one of them is behind `if not defined DLC_BACKGROUND`.
+- **`/__app` is how a launcher knows the server is ours.** Movement
+  Tracker answers on the same port with a similar API, so "something
+  answered" is not enough: both launchers ask for that route and look
+  for `dlc-labeler` before opening a window on it.
+- **WKWebView implements no JS dialogs.** `confirm()` returns false and
+  `prompt()` returns null unless the UI delegate implements the three
+  panel methods — which `scripts/mac_app.py` does, because the page uses
+  all three. Adding a fourth kind of dialog to the page means adding it
+  there too.
 - **Port and browser**: both apps default to 8080. `scripts/launcher.py`
   answers both launch questions — `free <port>` (by binding, not by
   parsing lsof/netstat) and `open <port>` (which waits for the server to

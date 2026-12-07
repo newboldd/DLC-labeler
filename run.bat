@@ -4,6 +4,12 @@ setlocal enabledelayedexpansion
 :: DLC Labeler — one-click setup and launch for Windows.
 ::
 ::   run.bat               install what labeling needs, then start
+::   run.bat --background   the same, with no console of its own: no
+::                          waiting for a keypress nobody can see, no
+::                          browser opened (the launcher opens the app's
+::                          own window), and the port it settled on
+::                          printed as [dlc] port NNNN.  This is what
+::                          scripts\launch.ps1 starts.
 ::
 :: Written for locked-down machines.  On a managed laptop the usual
 :: failure is not a missing Python but Group Policy refusing to run one:
@@ -13,17 +19,19 @@ setlocal enabledelayedexpansion
 
 cd /d "%~dp0"
 
+set "DLC_BACKGROUND="
+if /i "%~1"=="--background" set "DLC_BACKGROUND=1"
+
 
 :: ── First run: make a shortcut with the app icon ───────────────
+:: It points at scripts\launch.vbs, not at this file: that is the one
+:: that opens the app in a window of its own with no console (see
+:: scripts\launch.ps1).  Double-clicking run.bat still works as it
+:: always has, console and all.
 if exist "icon.ico" if not exist "DLC Labeler.lnk" (
-    powershell -NoProfile -Command ^
-        "$ws = New-Object -ComObject WScript.Shell;" ^
-        "$sc = $ws.CreateShortcut((Join-Path (Get-Location) 'DLC Labeler.lnk'));" ^
-        "$sc.TargetPath = (Join-Path (Get-Location) 'run.bat');" ^
-        "$sc.WorkingDirectory = (Get-Location).Path;" ^
-        "$sc.IconLocation = (Join-Path (Get-Location) 'icon.ico');" ^
-        "$sc.Description = 'DLC Labeler';" ^
-        "$sc.Save()" >nul 2>&1
+    if not defined DLC_BACKGROUND (
+        powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\make_shortcut.ps1" >nul 2>&1
+    )
 )
 
 :: ── Data directory ─────────────────────────────────────────────
@@ -130,7 +138,7 @@ if not exist "!PY_ZIP!" (
     echo.
     echo Could not download Python. Check the internet connection.
     echo.
-    pause
+    if not defined DLC_BACKGROUND pause
     exit /b 1
 )
 
@@ -171,7 +179,7 @@ if errorlevel 1 (
         echo and run it again — that alone often fixes it.
         echo.
         del "!PY_ZIP!" 2>nul
-        pause
+        if not defined DLC_BACKGROUND pause
         exit /b 1
     )
 )
@@ -196,7 +204,7 @@ echo.
 echo Every automatic install path failed. Ask IT to install Python 3.11
 echo or Anaconda, then run this again.
 echo.
-pause
+if not defined DLC_BACKGROUND pause
 exit /b 1
 
 :found
@@ -253,7 +261,7 @@ if errorlevel 1 (
     echo       pip download -r requirements.txt -d wheels\
     echo     copy the wheels folder in here, and run again ^(fully offline^)
     echo.
-    pause
+    if not defined DLC_BACKGROUND pause
     exit /b 1
 )
 :deps_ok
@@ -284,7 +292,7 @@ if errorlevel 1 (
         echo Could not find a free port near %DLC_PORT%.
         echo Set DLC_PORT in .env to one you know is free.
         echo.
-        pause
+        if not defined DLC_BACKGROUND pause
         exit /b 1
     )
     set /a DLC_PORT+=1
@@ -296,6 +304,9 @@ if !PORT_TRIES! GTR 0 (
     echo Using port !DLC_PORT! instead. Set DLC_PORT in .env to pin this.
     echo.
 )
+:: The launcher reads this to open its window on the port the server
+:: actually got, not the one it was asked for.
+echo [dlc] port !DLC_PORT!
 
 :: ── Launch ─────────────────────────────────────────────────────
 echo.
@@ -306,7 +317,9 @@ echo.
 :: Open the browser only once the server answers, and only on the port it
 :: answers on — never after a fixed delay, which would open whatever else
 :: holds the port if our start fails.
-start "" /b %PYTHON% "%~dp0scripts\launcher.py" open %DLC_PORT% 60
+if not defined DLC_BACKGROUND (
+    start "" /b %PYTHON% "%~dp0scripts\launcher.py" open %DLC_PORT% 60
+)
 
 set "DLC_LAUNCHER=1"
 :: Exit code 42 means "restart" — the Settings page uses it when the
@@ -320,4 +333,4 @@ if %errorlevel%==42 (
     goto :launch
 )
 
-pause
+if not defined DLC_BACKGROUND pause

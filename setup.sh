@@ -4,6 +4,12 @@
 # Usage:
 #   ./setup.sh                 install what it needs, then start
 #   ./setup.sh --reinstall     rebuild the virtual environment from scratch
+#   ./setup.sh --install-only  install and stop, starting nothing
+#
+# --install-only is what the Mac app's first run uses: the install is
+# worth watching in a Terminal window, the app itself is not, so the
+# bundle runs this here and then opens itself (see
+# "DLC Labeler.app/Contents/MacOS/run").
 #
 # The install is small: this app labels frames and writes DeepLabCut
 # training sets, but runs neither MediaPipe nor DeepLabCut, so neither is
@@ -21,10 +27,12 @@ REQUIREMENTS="$PROJECT_DIR/requirements.txt"
 PORT="${DLC_PORT:-8080}"
 
 REINSTALL=0
+INSTALL_ONLY=0
 for arg in "$@"; do
     case "$arg" in
-        --reinstall) REINSTALL=1 ;;
-        -h|--help)   sed -n '2,20p' "$0"; exit 0 ;;
+        --reinstall)    REINSTALL=1 ;;
+        --install-only) INSTALL_ONLY=1 ;;
+        -h|--help)   sed -n '2,25p' "$0"; exit 0 ;;
         *) echo "Unknown option: $arg (try --help)"; exit 1 ;;
     esac
 done
@@ -157,6 +165,12 @@ if [ -d "$PROJECT_DIR/calibration" ]; then
         dest="$DLC_DATA_DIR/calibration/$(basename "$f")"
         [ -e "$dest" ] || cp "$f" "$dest"
     done
+fi
+
+if [ "$INSTALL_ONLY" = "1" ]; then
+    echo ""
+    echo "Setup complete. Starting DLC Labeler..."
+    exit 0
 fi
 
 # ── Choose a port ─────────────────────────────────────────────────────────

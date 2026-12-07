@@ -1,13 +1,31 @@
 #!/bin/bash
-# DLC Labeler .app launcher.
+# What the Dock icon runs.
 #
-# Resolves the project root (the folder containing this .app), then opens
-# a Terminal window running ./setup.sh — on purpose, so the install and
-# server logs are visible rather than the app silently doing nothing.
-APP_PATH="$(cd "$(dirname "$0")/../../.." && pwd)"
-osascript <<APPLESCRIPT
-tell application "Terminal"
-    activate
-    do script "cd \"$APP_PATH\" && ./setup.sh"
-end tell
-APPLESCRIPT
+# Two paths, and which one it takes is the whole design:
+#
+#   ready    -> scripts/mac_app.py replaces this shell, so the process
+#               the Dock watches is the one holding the window. No
+#               Terminal, and closing the window stops the app.
+#   not yet  -> a Terminal window running the installer, because minutes
+#               of installing deserve to be watched and a failure has to
+#               be readable. It opens this app again when it finishes.
+set -u
+
+here="$(cd "$(dirname "$0")/../../.." && pwd)"
+app="$here/DLC Labeler.app"
+py="$here/.venv/bin/python"
+
+cd "$here" || exit 1
+
+# AppKit and WebKit are the window; uvicorn is the server. Any of them
+# missing means the venv is not built yet, or was built before the Mac
+# window support was added to requirements.txt.
+if [ -x "$py" ] && "$py" -c "import uvicorn, AppKit, WebKit" 2>/dev/null; then
+    exec "$py" "$here/scripts/mac_app.py"
+fi
+
+esc() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+cmd="cd '$(esc "$here")' && ./setup.sh --install-only && open -a '$(esc "$app")'"
+
+osascript -e "tell application \"Terminal\" to do script \"$cmd\"" \
+          -e 'tell application "Terminal" to activate' >/dev/null
