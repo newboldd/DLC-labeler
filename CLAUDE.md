@@ -94,15 +94,25 @@ picks N frames per *subject* (one pick is one frame, labeled on every
 camera, so the clustering feature is both cameras' MediaPipe crops side
 by side), saved to `dlc/{subject}/selection.json`.
 
-The page walks them frame-major, then bodypart, then camera (thumb OS,
-thumb OD, index OS, index OD) — `guidedRows()` defines that order and
-the grid rows reuse it. Only the point being asked for can be placed:
-every labeled frame is a k-means pick, so a label on a neighbouring
-frame would never be saved but would still look placed. `guidedBusy`
-drops clicks while the view is moving. `bodypart_joints` in session info
-maps each bodypart to the landmark the zoom aims at, matched by name
-server-side. Auto-advance is off by default, remembered in
-`localStorage`.
+`N` walks them frame-major, then bodypart, then camera (thumb OS, thumb
+OD, index OS, index OD) — `guidedRows()` defines that order and the grid
+rows reuse it. `guidedBusy` drops clicks while the view is moving.
+`bodypart_joints` in session info maps each bodypart to the landmark the
+zoom aims at, matched by name server-side. Auto-advance is off by
+default, remembered in `localStorage`.
+
+The walk is a suggestion, not a rail. `activePoint()` works out what a
+click would place from the view alone — the frame you are on, the camera
+you are on, and the first bodypart that frame and camera are still
+missing — so switching camera labels the other half, stepping to another
+selected frame labels it, and a second click on a frame that already has
+its thumb places its index. `adoptTargetFromView()` then makes wherever
+you landed the point being labeled, which is why the arrows and the grid
+need no separate "set target" step. The one refusal is a frame outside
+the selection: only selected frames are exported, so a label there would
+never be written out but would still look placed. `guidedTarget.forced`
+is what keeps an explicitly asked point (a grid cell, `N`) selected even
+once it is placed, so a filled cell can be clicked to redo it.
 
 `POST /{id}/selection` runs on a thread and reports into
 `_selection_progress`, polled at `/selection/progress` — in memory
@@ -145,9 +155,11 @@ it is how you tell a frame worth labeling from one where the hand is
 mid-blur, which you want before deciding to look at the landmarks.
 
 ### The DeepLabCut output
-`initial` session → **Save labels** → `labeled-data/round{N}/` with a
-CollectedData CSV, plus a `config.yaml` so the directory is a valid DLC
-project. That is where this app stops. Training, inference, corrections
+Labels are saved as they are placed — `scheduleSave` writes them to
+`frame_labels` on every change, and there is no save button.
+**Export for DLC training** (`commit()`) is the separate step: it writes
+`labeled-data/round{N}/` with a CollectedData CSV, plus a `config.yaml`
+so the directory is a valid DLC project. That is where this app stops. Training, inference, corrections
 and refinement are somebody else's job — run DeepLabCut against the
 project it writes.
 

@@ -75,7 +75,8 @@ let manualDistances = {};
 // Guided labeling: the k-means selection, and where we are in it.
 let selection = null;        // {frames:[{global_frame, trial_idx, crops}], ...}
 let bodypartJoints = {};     // bodypart -> MediaPipe landmark index
-let guidedTarget = null;     // {frameIdx, side, bp} — the point being asked for
+let guidedTarget = null;     // {frameIdx, side, bp, forced} — the point asked for
+let infoRefusal = false;     // the status line is "you cannot place that here"
 let guidedBusy = false;      // true while the view is moving to a point
 let offFrame = false;        // MediaPipe's guess for this point is out of frame
 let autoAdvance = false;     // move to the next point as soon as one is placed
@@ -146,6 +147,12 @@ function manualAt(frame, side, bp) {
     const lbl = manual.get(`${frame}_${side}`);
     const c = lbl && lbl[bp];
     return (c && c[0] != null) ? c : null;
+}
+
+/* Is this bodypart placed on this frame and camera? */
+function hasLabel(frame, side, bp) {
+    const c = manualAt(frame, side, bp);
+    return !!(c && c[0] != null);
 }
 
 /* 21x2 landmarks for one frame and camera, as a flat Float32Array view. */
@@ -452,6 +459,7 @@ async function gotoFrame(frame, opts = {}) {
     }
 
     updateFrameDisplay();
+    adoptTargetFromView();
     renderPointGrid();
     updateTargetBanner();
     renderTrace();
@@ -510,12 +518,6 @@ function applyAutoZoom(frame) {
     }
     const span = Math.max(maxX - minX, maxY - minY, 20);
     zoomToBox(minX, minY, maxX, maxY, span * 0.8 + 40);
-}
-
-function resetZoom() {
-    hasUserZoom = false;
-    if (videoFrameMode) drawVideoToCanvas(currentFrame);
-    else { applyAutoZoom(currentFrame); render(); }
 }
 
 function screenToImage(sx, sy) {
@@ -632,22 +634,33 @@ function pushUndo(key, bp, prev) {
     redoStack.length = 0;
 }
 
-/* Place the point the mode is asking for.
+/* Place a point on the frame in view.
  *
- * Only that one: every labeled frame here is a k-means pick, and a label
- * dropped on a neighbouring frame would never be saved but would still
- * look placed. Refusing is clearer than silently keeping it. */
+ * Which point is read off the view, not locked to the grid: the frame
+ * you are on, the camera you are on, and the first bodypart that frame
+ * and camera are still missing. So switching camera is enough to label
+ * the other half, stepping to another selected frame is enough to label
+ * it, and a frame that already has its thumb takes its index on the next
+ * click — no grid trip in between.
+ *
+ * A frame outside the selection is still refused: only selected frames
+ * are exported, so a label there would never be written out but would
+ * still look placed. */
 function placeLabel(ix, iy) {
-    if (!guidedTarget || !onTargetPoint()) {
-        setLabelInfo(onTargetFrame()
-            ? 'Switch camera or press N — this is not the point being asked for.'
-            : 'Not the frame being labeled — press B to go back to it.');
+    const pt = activePoint();
+    if (!pt) {
+        setLabelInfo(`Frame ${currentFrame} is not one of the selected `
+                   + 'frames — press B to go back to the one being labeled.',
+                     'refusal');
         return;
     }
+    // Placing here makes this the point being labeled, so the walk and
+    // the Back button carry on from where the work actually is.
+    guidedTarget = { frameIdx: pt.frameIdx, side: pt.side, bp: pt.bp };
 
     const key = `${currentFrame}_${currentSide}`;
     const lbl = manual.get(key) || {};
-    const bp = guidedTarget.bp;
+    const bp = pt.bp;
 
     pushUndo(key, bp, lbl[bp] || null);
     setManual(bp, ix, iy);
@@ -656,6 +669,7 @@ function placeLabel(ix, iy) {
     updateLabelCount();
     scheduleSave();
     renderPointGrid();
+    updateTargetBanner();
 
     if (autoAdvance) {
         goToNextPoint();
@@ -668,14 +682,6 @@ function placeLabel(ix, iy) {
                       + `frame ${next.frame.global_frame}`
                     : ' — that was the last one'));
     }
-}
-
-/* True when the view is on the exact point the mode is asking for. */
-function onTargetPoint() {
-    if (!guidedTarget || !selection) return false;
-    const f = (selection.frames || [])[guidedTarget.frameIdx];
-    return !!f && currentFrame === f.global_frame
-        && currentSide === guidedTarget.side;
 }
 
 function removeLabel(bp) {
@@ -738,6 +744,9 @@ function applyUndoEntry(entry, toStack) {
 function afterUndoRedo() {
     renderPointGrid();
     updateTargetBanner();
+    // Undo takes you to the frame it changed, so the status line has to
+    // go with it rather than describe where you were.
+    promptForActivePoint();
 }
 
 function undo() {
@@ -823,25 +832,33 @@ async function flushSave() {
     }
 }
 
+/* Write the labels out as a DeepLabCut training set.
+ *
+ * Not a save: every label is already in the database the moment it is
+ * placed. This is the step that turns them into a project DeepLabCut can
+ * train on, which is where this app stops. */
 async function commit() {
     await flushSave();
 
-    const n = manual.size;
-    if (!n) { toast('Nothing to save — place some labels first', 'err'); return; }
-    const frames = (selection && selection.frames.length) || 0;
-    if (!confirm(`Save ${frames} labeled frame(s) as DeepLabCut training data?`))
+    if (!manual.size) {
+        toast('Nothing to export — place some labels first', 'err');
         return;
+    }
+    // One image per camera is what lands in labeled-data, and what the
+    // server counts back, so count the same thing here.
+    if (!confirm(`Export ${manual.size} labeled image(s) as DeepLabCut `
+               + 'training data?')) return;
     try {
         const r = await api(`/api/labeling/sessions/${sessionId}/commit`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ train_frames: [] }),
         });
-        toast(`Saved ${r.frame_count} frame(s) to `
+        toast(`Exported ${r.frame_count} image(s) to `
             + `${(r.labeled_data_dir || '').split('/').slice(-2).join('/')}.`, 'ok');
         await openSession();
     } catch (e) {
-        toast(`Save failed: ${e.message}`, 'err');
+        toast(`Export failed: ${e.message}`, 'err');
     }
 }
 
@@ -1013,8 +1030,7 @@ function guidedPoints() {
 }
 
 function pointDone(pt) {
-    const c = manualAt(pt.frame.global_frame, pt.side, pt.bp);
-    return !!(c && c[0] != null);
+    return hasLabel(pt.frame.global_frame, pt.side, pt.bp);
 }
 
 /* The points of one frame, in the order the mode asks for them.
@@ -1084,7 +1100,8 @@ async function goToPoint(pt) {
     // point you only just finished.
     guidedBusy = true;
     try {
-        guidedTarget = { frameIdx: pt.frameIdx, side: pt.side, bp: pt.bp };
+        guidedTarget = { frameIdx: pt.frameIdx, side: pt.side, bp: pt.bp,
+                         forced: true };
         if (pt.side !== currentSide) {
             currentSide = pt.side;
             updateSideToggle();
@@ -1092,9 +1109,10 @@ async function goToPoint(pt) {
         }
         hasUserZoom = false;          // let gotoFrame load, then aim
         await gotoFrame(pt.frame.global_frame, { force: true });
-        if (zoomToPoint(pt)) render();
+        const aim = activePoint() || pt;
+        if (zoomToPoint(aim)) render();
         renderPointGrid();
-        setLabelInfo(`Place ${pt.bp} (${pt.side}) — frame ${pt.frame.global_frame}`
+        setLabelInfo(`Place ${aim.bp} (${aim.side}) — frame ${pt.frame.global_frame}`
             + (offFrame ? ' · MediaPipe puts it outside the frame; place it '
                         + 'where you see it, or press N to skip' : ''));
         updateTargetBanner();
@@ -1108,6 +1126,57 @@ async function goToPoint(pt) {
     }
 }
 
+/* The point a click would place, worked out from where the view is.
+ *
+ * null when this frame is not one of the selected ones, which is the one
+ * place labeling is refused. */
+function activePoint() {
+    const frames = (selection && selection.frames) || [];
+    const frameIdx = frames.findIndex(f => f.global_frame === currentFrame);
+    if (frameIdx < 0) return null;
+    const side = currentSide;
+    const g = guidedTarget;
+    const here = !!g && g.frameIdx === frameIdx && g.side === side;
+    const free = bodyparts.filter(bp => !hasLabel(currentFrame, side, bp));
+    // A point asked for by name — a grid cell, or N — stays asked for
+    // even once it is placed, because redoing one is the reason to click
+    // a filled cell. Otherwise the first unplaced bodypart wins.
+    const bp = (here && g.forced) ? g.bp
+             : (here && free.includes(g.bp)) ? g.bp
+             : free.length ? free[0]
+             : here ? g.bp : bodyparts[0];
+    return { frameIdx, side, bp, frame: frames[frameIdx] };
+}
+
+/* Say what a click would place now, wherever the view has landed. */
+function promptForActivePoint() {
+    const pt = activePoint();
+    if (pt) setLabelInfo(`Place ${pt.bp} (${pt.side}) — frame ${currentFrame}`);
+}
+
+function activePointIndex() {
+    const pt = activePoint();
+    if (!pt) return null;
+    const i = guidedPoints().findIndex(p => p.frameIdx === pt.frameIdx
+        && p.side === pt.side && p.bp === pt.bp);
+    return i < 0 ? null : i;
+}
+
+/* Arriving on a selected frame makes it the frame being labeled.
+ *
+ * Getting there by any means — the arrows, the grid, the camera toggle,
+ * the trace — is as good as asking for it, so the walk and the Back
+ * button follow the view instead of staying on wherever you came from. */
+function adoptTargetFromView() {
+    const pt = activePoint();
+    if (!pt) return;
+    const g = guidedTarget;
+    const same = !!g && g.frameIdx === pt.frameIdx && g.side === pt.side
+        && g.bp === pt.bp;
+    guidedTarget = { frameIdx: pt.frameIdx, side: pt.side, bp: pt.bp,
+                     forced: same ? !!g.forced : false };
+}
+
 /* The frame the mode is currently asking about, or null. */
 function targetFrame() {
     if (!guidedTarget || !selection) return null;
@@ -1115,41 +1184,40 @@ function targetFrame() {
     return f ? f.global_frame : null;
 }
 
-function onTargetFrame() {
-    const t = targetFrame();
-    return t == null || currentFrame === t;
-}
-
-/* Show whether what is on screen is the frame being asked about.
+/* Show whether what is on screen can be labeled.
  *
- * Stepping away to watch how the point moves either side of the target is
- * a real part of judging where it goes, so it has to be allowed — but
- * labeling the neighbour by mistake is then one click away, and the only
- * thing standing between the two is knowing which frame you are on. */
+ * Stepping off the selection to watch how the point moves either side of
+ * a target is a real part of judging where it goes, so it has to be
+ * allowed — but a label there would be dropped on export, so the border
+ * and the Back button say which frames count. */
 function updateTargetBanner() {
-    const away = !onTargetFrame();
+    const pt = activePoint();
+    const away = !pt;
     el('backToTargetBtn').style.display = away ? '' : 'none';
     el('vp2d').classList.toggle('off-target', away);
-    const t = targetFrame();
-    el('backToTargetBtn').textContent = `Back to frame ${t} (B)`;
-    // The "you are not on the target" note has to go when you are, or it
-    // reads as a complaint about the frame you just came back to.
-    if (!away && /not the (frame|point)/i.test(el('labelInfo').textContent)) {
-        setLabelInfo(guidedTarget
-            ? `Place ${guidedTarget.bp} (${guidedTarget.side}) — frame ${t}`
-            : '');
-    }
+    el('backToTargetBtn').textContent = `Back to frame ${targetFrame()} (B)`;
+    // A refusal has to go once the view is somewhere that can be
+    // labeled, or it reads as a complaint about the frame you just
+    // reached.
+    if (pt && infoRefusal) promptForActivePoint();
 }
 
-/* Step to the next or previous frame in the selection. */
+/* Step to the next or previous selected frame.
+ *
+ * Lands on that frame's first unplaced point rather than just its frame
+ * number: the step is how you move through the selection by hand, and a
+ * frame you cannot see the point on is not somewhere to arrive. */
 function stepSelectedFrame(dir) {
     const frames = (selection && selection.frames) || [];
     if (!frames.length) return;
-    const here = currentFrame;
-    const sorted = frames.map(f => f.global_frame).sort((a, b) => a - b);
-    const next = dir > 0 ? sorted.find(f => f > here)
-                         : [...sorted].reverse().find(f => f < here);
-    if (next != null) gotoFrame(next);
+    const ordered = frames.map((f, i) => ({ i, g: f.global_frame }))
+                          .sort((a, b) => a.g - b.g);
+    const next = dir > 0 ? ordered.find(o => o.g > currentFrame)
+                         : [...ordered].reverse().find(o => o.g < currentFrame);
+    if (!next) return;
+    const pts = guidedPoints().filter(p => p.frameIdx === next.i);
+    const pt = pts.find(p => !pointDone(p)) || pts[0];
+    if (pt) goToPoint(pt); else gotoFrame(next.g);
 }
 
 /* Return to the target frame without disturbing the view.
@@ -1194,7 +1262,8 @@ async function goToNextPoint() {
     const pt = nextUnlabeledPoint(currentPointIndex());
     if (!pt) {
         setLabelInfo('Every point in the selection is placed.');
-        toast('Every point in the selection is placed — Save when ready.', 'ok');
+        toast('Every point in the selection is placed — export for DLC '
+            + 'training when ready.', 'ok');
         return;
     }
     await goToPoint(pt);
@@ -1211,7 +1280,7 @@ function renderPointGrid() {
     frames.forEach((f, i) => cells.push(
         `<span class="chdr" title="frame ${f.global_frame}">${i + 1}</span>`));
 
-    const curIdx = currentPointIndex();
+    const curIdx = activePointIndex();
     const pts = guidedPoints();
     for (const row of rows) {
         cells.push(`<span class="rlabel">${row.side} ${row.bp}</span>`);
@@ -1232,11 +1301,6 @@ function renderPointGrid() {
             const pt = guidedPoints()[parseInt(c.dataset.pt, 10)];
             if (pt) goToPoint(pt);
         }));
-
-    const total = pts.length;
-    const done = pts.filter(pointDone).length;
-    el('guidedStatus').textContent =
-        `${done} / ${total} points placed · ${frames.length} frames selected`;
 }
 
 /* Open the subject for labeling.
@@ -1515,8 +1579,9 @@ function updateLabelCount() {
     el('labelCount').textContent = `${complete}`;
 }
 
-function setLabelInfo(msg) {
+function setLabelInfo(msg, kind) {
     el('labelInfo').textContent = msg || '';
+    infoRefusal = kind === 'refusal';
 }
 
 function updateSideToggle() {
@@ -1559,7 +1624,9 @@ function toggleSide() {
         offsetX -= shift[0] * scale;
         offsetY -= shift[1] * scale;
     }
-    gotoFrame(currentFrame, { force: true });
+    // Say what the switch moved you onto: the camera toggle now changes
+    // which point a click places, so it is worth naming.
+    gotoFrame(currentFrame, { force: true }).then(promptForActivePoint);
 }
 
 function updateShortcuts() {
@@ -1571,8 +1638,6 @@ function updateShortcuts() {
         ['E', 'switch camera'],
         ['N', 'next unlabeled point'],
         ['B', 'back to the target frame'],
-        ['R', 'reset zoom'],
-        ['1 … 9', 'jump to trial'],
         ['Ctrl/&#8984; Z', 'undo'],
         ['Ctrl/&#8984; &#8679; Z', 'redo'],
         ['Right-click', 'remove a point'],
@@ -1701,12 +1766,6 @@ function onKeyDown(e) {
         case 'e': case 'E': toggleSide(); break;
         case 'n': case 'N': goToNextPoint(); break;
         case 'b': case 'B': backToTarget(); break;
-        case 'r': case 'R': resetZoom(); break;
-        default:
-            if (/^[1-9]$/.test(e.key)) {
-                const idx = parseInt(e.key, 10) - 1;
-                if (trials[idx]) pickTrial(idx);
-            }
     }
 }
 
@@ -1731,7 +1790,6 @@ async function init() {
     traceCanvas.addEventListener('mousedown', (e) => traceSeek(e.clientX));
 
     el('playBtn').addEventListener('click', togglePlay);
-    el('resetZoomBtn').addEventListener('click', resetZoom);
     el('sideToggle').addEventListener('click', toggleSide);
     el('frameDisplay').addEventListener('click', () => {
         frameDisplayMode = (frameDisplayMode + 1) % 3;

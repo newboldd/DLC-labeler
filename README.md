@@ -129,13 +129,20 @@ Placing a point does not move you on, so you can look at what you just
 placed. Tick **advance automatically** if you would rather it did; the
 choice is remembered.
 
-Only the point being asked for can be placed. Every labeled frame is one
-of the k-means picks, so a label dropped on a neighbouring frame would
-never be saved but would still look placed — refusing it is clearer.
-Stepping to neighbouring frames to see how the point moves is still
-expected: the view gets an orange border and a **Back to target** button
-(`B`) whenever you are not on the frame being asked about, and going
-back keeps your zoom and pan so the comparison survives the trip.
+That walk is a suggestion, not a rail. What a click places follows the
+view: switch camera (`E`) and you are placing on that camera, step to
+another selected frame (`↑` `↓`) and you are placing on that frame, and
+a second click on a frame that already has its thumb places its index.
+Whatever you label becomes the point the grid shows as current, so there
+is never a target to set first.
+
+The one thing refused is a frame outside the selection. Only selected
+frames are exported, so a label on a neighbour would never be written
+out but would still look placed. Stepping to neighbouring frames to see
+how the point moves is still expected: the view gets an orange border
+and a **Back to target** button (`B`) whenever you are on a frame that
+cannot be labeled, and going back keeps your zoom and pan so the
+comparison survives the trip.
 
 The grid under the video is one row per point and one column per
 selected frame, so what is left is one glance; click any cell to jump
@@ -144,7 +151,9 @@ worth labeling often shows up there first. **MediaPipe landmarks** in
 the sidebar draws the hand over the frame; the zoom uses the landmarks
 either way.
 
-**Save labels** writes every labeled frame into
+Labels are saved the moment you place, move or remove one, so there is
+no save button and nothing to lose. **Export for DLC training** is the
+one extra step: it writes every labeled frame into
 `labeled-data/round{N}/` with a CollectedData CSV and a `config.yaml`,
 which is a valid DeepLabCut project. Point DeepLabCut at it to train.
 
@@ -219,10 +228,9 @@ it touches Python, the server restarts.
 | `N` | next unlabeled point |
 | `B` | back to the target frame |
 | `←` `→` | previous / next frame (`Shift` for 10) |
+| `↑` `↓` | previous / next selected frame |
 | `Space` | play / pause |
 | `E` | switch camera |
-| `R` | reset zoom |
-| `1`–`9` | jump to a trial |
 | `Ctrl/⌘ Z` | undo — jumps to the frame it changed |
 
 ## Requirements

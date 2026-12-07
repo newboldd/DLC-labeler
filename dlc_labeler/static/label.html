@@ -144,7 +144,6 @@
                       title="Click to switch between frame number, time, and both"
                       style="cursor:pointer;">Frame 0 / 0</span>
                 <span id="sideToggle" class="side-toggle os" title="Switch camera (E)">OS</span>
-                <button class="btn btn-sm" id="resetZoomBtn" title="Reset zoom (R)">Fit</button>
                 <span class="status-pill" id="savePill">saved</span>
                 <span id="labelInfo" style="font-size:12px;color:var(--text-muted);margin-left:auto;"></span>
             </div>
@@ -161,7 +160,8 @@
                 <span class="mini" id="guidedStatus"></span>
                 <button class="btn btn-sm" id="exportBtn" style="margin-left:auto;"
                         title="Write these frames as a folder to send to someone else to label">Export for labeling</button>
-                <button class="btn btn-sm btn-success" id="commitBtn">Save labels</button>
+                <button class="btn btn-sm btn-success" id="commitBtn"
+                        title="Write the labels as a DeepLabCut project to train on">Export for DLC training</button>
             </div>
 
             <div class="grid-container" id="gridContainer">
@@ -176,6 +176,6 @@
     </div>
 
     <script src="/static/js/nav.js?v=3"></script>
-    <script src="/static/js/label.js?v=12" type="module"></script>
+    <script src="/static/js/label.js?v=13" type="module"></script>
 </body>
 </html>
