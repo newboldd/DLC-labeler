@@ -107,21 +107,36 @@ function buildHeader() {
  * app -- a WKWebView -- a modal while the server underneath is
  * restarting is the one thing you cannot depend on.  A line at the top
  * of the page says it and gets on with the work. */
+let navNoteTimer = null;
+
 function navNote(text, kind = '') {
     let note = document.getElementById('navNote');
     if (!note) {
         note = document.createElement('div');
         note.id = 'navNote';
-        note.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:200;'
-            + 'padding:9px 14px;font-size:13px;text-align:center;'
-            + 'white-space:pre-wrap;color:#fff;cursor:pointer;'
-            + 'box-shadow:0 1px 6px rgba(0,0,0,.4);';
+        // Floating and no wider than its text: a full-width bar pinned to
+        // the top covered the header, and one that waits to be clicked is
+        // a dialog by another name.
+        note.style.cssText = 'position:fixed;top:14px;left:50%;z-index:200;'
+            + 'transform:translateX(-50%);max-width:min(520px,calc(100vw - 32px));'
+            + 'padding:9px 14px;border-radius:var(--radius);font-size:13px;'
+            + 'text-align:center;white-space:pre-wrap;color:#fff;cursor:pointer;'
+            + 'box-shadow:0 4px 14px rgba(0,0,0,.45);transition:opacity .3s;';
         note.title = 'Click to dismiss';
         note.addEventListener('click', () => note.remove());
         document.body.appendChild(note);
     }
     note.style.background = kind === 'err' ? 'var(--red)' : 'var(--accent)';
+    note.style.opacity = '1';
     note.textContent = text;
+
+    // Goes on its own. Longer for a failure, which is worth reading
+    // twice; nothing here is so important that it should sit there.
+    clearTimeout(navNoteTimer);
+    navNoteTimer = setTimeout(() => {
+        note.style.opacity = '0';
+        setTimeout(() => note.remove(), 300);
+    }, kind === 'err' ? 12000 : 6000);
     return note;
 }
 
