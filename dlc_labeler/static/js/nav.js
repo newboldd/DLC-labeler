@@ -100,6 +100,31 @@ function buildHeader() {
     document.head.appendChild(style);
 }
 
+/* Something to say without a dialog.
+ *
+ * The update flow used alert(), which is the wrong shape even where it
+ * works: the reload waits for somebody to press OK, and in the Mac
+ * app -- a WKWebView -- a modal while the server underneath is
+ * restarting is the one thing you cannot depend on.  A line at the top
+ * of the page says it and gets on with the work. */
+function navNote(text, kind = '') {
+    let note = document.getElementById('navNote');
+    if (!note) {
+        note = document.createElement('div');
+        note.id = 'navNote';
+        note.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:200;'
+            + 'padding:9px 14px;font-size:13px;text-align:center;'
+            + 'white-space:pre-wrap;color:#fff;cursor:pointer;'
+            + 'box-shadow:0 1px 6px rgba(0,0,0,.4);';
+        note.title = 'Click to dismiss';
+        note.addEventListener('click', () => note.remove());
+        document.body.appendChild(note);
+    }
+    note.style.background = kind === 'err' ? 'var(--red)' : 'var(--accent)';
+    note.textContent = text;
+    return note;
+}
+
 /* ── Updating the app ─────────────────────────────────────────────
  * These machines are run by people who install by cloning and launch by
  * double-clicking, so "git pull" is the step that never happens and the
@@ -134,14 +159,14 @@ async function runUpdate(btn) {
     } catch (e) {
         btn.disabled = false;
         btn.textContent = original;
-        alert(`Could not update:\n\n${e.message}`);
+        navNote(`Could not update: ${e.message}`, 'err');
         return;
     }
 
     if (!r.updated) {
         btn.disabled = false;
         btn.textContent = original;
-        alert(r.message || 'Already up to date.');
+        navNote(r.message || 'Already up to date.');
         return;
     }
 
@@ -155,14 +180,16 @@ async function runUpdate(btn) {
     if (!r.restarting) {
         // Only pages and assets changed, and nothing here is cached, so a
         // reload is the whole update.
-        alert(note);
+        navNote(note);
         location.reload();
         return;
     }
 
     btn.textContent = 'Restarting…';
-    alert(`${note}\n\nThe server is restarting; the page will reload when `
-        + `it is back.`);
+    // Said, not asked: waiting on a click here is what left the window
+    // with a dialog it could not dismiss and a reload that never came.
+    navNote(`${note}\n\nRestarting — this page will reload when the app is `
+          + `back. If the window changed anything about itself, it relaunches.`);
     await waitForServer();
     location.reload();
 }
@@ -183,8 +210,10 @@ async function waitForServer(timeoutMs = 60000) {
         } catch (e) { /* still down */ }
         await new Promise(res => setTimeout(res, 1000));
     }
-    alert('The server has not come back. Start it again with setup.sh '
-        + '(or run.bat).');
+    // A dialog is the last thing to reach for here: the server being
+    // gone is exactly when the window cannot be relied on to show one.
+    navNote('The server has not come back. Close the app and start it '
+          + 'again — setup.sh on a Mac, run.bat on Windows.', 'err');
     return false;
 }
 

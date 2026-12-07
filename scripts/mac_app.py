@@ -48,6 +48,24 @@ ROOT = Path(__file__).resolve().parent.parent
 _CHILD: dict = {"proc": None}
 LOG_DIR = Path.home() / "Library" / "Logs" / "DLC Labeler"
 LOG_PATH = LOG_DIR / "launch.log"
+
+# The window layer is this file, read once at launch.  An update that
+# changes it lands on disk and does nothing: restarting the server
+# leaves the window running the code the update was meant to replace,
+# which is how a fixed dialog stays broken until somebody thinks to quit
+# the app.  Noticing that is what the re-exec in watch() is for.
+OWN_PATH = Path(__file__).resolve()
+try:
+    OWN_STAMP = OWN_PATH.stat().st_mtime
+except OSError:                                           # pragma: no cover
+    OWN_STAMP = 0.0
+
+
+def own_file_changed() -> bool:
+    try:
+        return OWN_PATH.stat().st_mtime != OWN_STAMP
+    except OSError:
+        return False
 RESTART_EXIT_CODE = 42
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -346,6 +364,13 @@ def run_windowed(port: int, proc: subprocess.Popen, env: dict) -> int:
             if state["quitting"]:
                 return
             if code == RESTART_EXIT_CODE:
+                if own_file_changed():
+                    # Replace the whole process, not just the server:
+                    # execv keeps the PID, so the Dock icon stays this
+                    # app and the window comes back where it was.  The
+                    # server child is already gone -- exit 42 is why we
+                    # are here -- so nothing is orphaned.
+                    os.execv(sys.executable, [sys.executable, str(OWN_PATH)])
                 state["proc"] = start_server(port, env)
                 if wait_for_server(state["proc"], port, 120):
                     # Back on its feet: show it again rather than leave a
