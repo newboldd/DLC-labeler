@@ -67,7 +67,7 @@ data with no reconfiguration — the two apps share the layout and the
 ~/data/dlc-labeler/
 ├── dlc_app.db              # subjects, sessions, labels
 ├── settings.json
-├── videos/                 # {Subject}_{Trial}.mp4
+├── videos/                 # {Subject}_{Trial}.mp4 (or .mov, .avi)
 │   └── deidentified/       # face-blurred copies, used when present
 ├── calibration/            # stereo calibration YAML + camera_assignments
 ├── packages/               # folders of frames, sent out and received back
@@ -108,10 +108,18 @@ actually started on. Pin a port with `DLC_PORT=8081` in `.env`.
 
 ## Getting a subject onto the screen
 
-Name the trial videos `{Subject}_{Trial}.mp4` — `Con01_R1.mp4`,
-`MSA03_L2.mp4` — put them in the video directory, and press **Sync from
-disk** on the Subjects page. Nothing else registers a subject; the
-filename is the record.
+Point the app at the videos — **Settings → Project → Video directory**,
+which takes a folder that already exists and leaves the files where they
+are — then press **Sync from disk** on the Subjects page. Nothing else
+registers a subject; the filename is the record.
+
+Name the trial videos `{Subject}_{Trial}` — `Con01_R1.mp4`,
+`MSA03_L2.mov` — in `.mp4`, `.mov` or `.avi`. A trial is letters then
+optional digits, so `R1` and `L2` work and `2R` does not, and a file
+that does not match is skipped in silence. One trailing word is read as
+a camera for multicam rigs (`Con01_L1_OS.mp4`), which is why
+`Con01_R1_take2.mp4` registers as a camera called `take2` rather than a
+trial of its own.
 
 Stereo recordings are one side-by-side file per trial, split at the
 midline into the two cameras (OS first, OD second, configurable in
