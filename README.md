@@ -222,6 +222,32 @@ came back, and which frames are already labeled differently — those are
 left alone unless you say otherwise. Importing the same package twice
 does nothing the second time.
 
+## Changing the icon
+
+The app ships with one, and it is the one thing that tells it apart from
+Movement Tracker at a glance — in the Dock, on the taskbar and in the
+browser tab. To use your own picture:
+
+```bash
+python3 scripts/make_icon.py my-artwork.png          # needs: pip install pillow
+python3 scripts/make_icon.py my-artwork.png --cut    # artwork on a white page
+```
+
+It writes all three shapes from the one file: `icon.ico` for Windows,
+`DLC Labeler.app/Contents/Resources/icon.icns` for the Dock, and
+`dlc_labeler/static/icon.png` for the browser tab. Square artwork at
+1024px is ideal; anything else is trimmed of its empty margins and
+centred on a square.
+
+`--cut` is for artwork that arrives on an opaque white or black page: it
+clears the page by flooding in from the border, so white *inside* the
+drawing stays white. Artwork that already has a transparent background
+needs nothing.
+
+On Windows, run `make_shortcut.bat` afterwards so the shortcut takes the
+new picture. On macOS the Finder caches icons, so if the Dock still
+shows the old one, log out and back in.
+
 ## Updating
 
 The **Update** button in the header pulls the latest version and

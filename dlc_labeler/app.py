@@ -111,7 +111,15 @@ def app_identity():
 
 @app.get("/favicon.ico")
 def favicon():
-    """204 rather than a 404 in the log on every page load."""
+    """The app's own icon in the tab, so it is not mistaken for the other
+    app on the next port along. 204 when there is no icon to serve,
+    rather than a 404 in the log on every page load."""
+    png = STATIC_DIR / "icon.png"
+    if png.is_file():
+        return FileResponse(str(png), media_type="image/png")
+    ico = STATIC_DIR.parent.parent / "icon.ico"
+    if ico.is_file():
+        return FileResponse(str(ico), media_type="image/x-icon")
     return Response(status_code=204)
 
 

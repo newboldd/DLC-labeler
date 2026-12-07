@@ -235,6 +235,16 @@ schema pass (which would otherwise be a silent no-op).
   asset the pages need is served from `static/`. Vendor anything new.
 - **Cache busting**: bump `?v=N` in the HTML when changing a JS or CSS
   file — and in *every* page that links it, for `main.css`.
+- **The icon is three files, built from one.**
+  `scripts/make_icon.py ART.png` writes `icon.ico` (Windows, one image
+  per size — Windows stretches the nearest when a size is missing),
+  `DLC Labeler.app/Contents/Resources/icon.icns` (the Dock) and
+  `dlc_labeler/static/icon.png` (the tab, served at `/favicon.ico`).
+  Every size is reduced from the artwork with the colours premultiplied
+  by their own alpha; a plain resize blends the colour stored in the
+  transparent pixels into the edges, which is where white haloes come
+  from. Editing one of the three by hand leaves the app wearing two
+  different icons.
 - **Camera-switch alignment must measure both sides the same way.**
   `cameraShift` uses labels only for bodyparts present on *both* cameras,
   and MediaPipe for both otherwise. Mixing them — one thumb label on OS
