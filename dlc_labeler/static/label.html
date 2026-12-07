@@ -39,6 +39,35 @@
         .viewports { position: absolute; inset: 0; display: flex; }
         .vp-2d { position: relative; flex: 1; min-width: 0; }
         .vp-2d canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+        /* Frame selection asks its question and reports its progress here,
+           over the canvas, rather than in a confirm() and a prompt(): the
+           Mac app shows the page in a WKWebView, where a native dialog is
+           one more thing that can go wrong, and a run that takes minutes
+           needs somewhere to say so anyway. */
+        #selectionPanel {
+            position: absolute; inset: 0; z-index: 30; display: none;
+            align-items: center; justify-content: center; padding: 24px;
+            background: rgba(31, 15, 58, .93); text-align: center;
+        }
+        #selectionPanel.on { display: flex; }
+        #selectionPanel h3 { margin: 0 0 8px; font-size: 15px; }
+        #selectionPanel p {
+            margin: 0 auto 14px; font-size: 12px; color: var(--text-muted);
+            max-width: 390px; line-height: 1.5;
+        }
+        .sel-row {
+            display: flex; gap: 8px; align-items: center;
+            justify-content: center; flex-wrap: wrap;
+        }
+        .sel-row input { width: 68px; }
+        .sel-bar {
+            width: 300px; height: 6px; margin: 0 auto 10px; overflow: hidden;
+            border-radius: 3px; background: var(--bg-hover);
+        }
+        #selBarFill {
+            height: 100%; width: 0; background: var(--blue);
+            transition: width .3s;
+        }
         .grid-bar {
             display: flex; align-items: center; gap: 8px; flex-shrink: 0;
             padding: 5px 10px; border-top: 1px solid var(--border);
@@ -131,6 +160,30 @@
                 <div class="viewports">
                     <div class="vp-2d" id="vp2d">
                         <canvas id="labelCanvas" tabindex="0"></canvas>
+                        <div id="selectionPanel">
+                            <div>
+                                <div id="selPick">
+                                    <h3>No frames chosen for this subject yet</h3>
+                                    <p>k-means reads every trial once to pick the
+                                       frames worth labeling. A minute or two for
+                                       short trials, longer for a full set.</p>
+                                    <div class="sel-row">
+                                        <label for="selCount">Frames to pick</label>
+                                        <input type="number" id="selCount" min="1"
+                                               max="500" value="30">
+                                        <button class="btn btn-primary" id="selGo">Pick frames</button>
+                                        <button class="btn" id="selSkip">Not now</button>
+                                    </div>
+                                </div>
+                                <div id="selWork" style="display:none;">
+                                    <h3>Picking frames…</h3>
+                                    <div class="sel-bar"><div id="selBarFill"></div></div>
+                                    <p id="selPhase">Starting</p>
+                                    <p>Nothing is written until it finishes, so
+                                       closing the app costs only the time.</p>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <video id="videoPlayer" style="display:none;" muted preload="auto"></video>
@@ -178,6 +231,6 @@
     </div>
 
     <script src="/static/js/nav.js?v=3"></script>
-    <script src="/static/js/label.js?v=15" type="module"></script>
+    <script src="/static/js/label.js?v=16" type="module"></script>
 </body>
 </html>

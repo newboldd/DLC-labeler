@@ -1333,17 +1333,58 @@ async function enterGuided() {
     if (!selection) {
         el('guidedStatus').textContent = 'No frames selected for this subject yet.';
         setLabelInfo('');
-        if (!confirm('No frames have been chosen for this subject yet.\n\n'
-                   + 'Pick them now? k-means reads every trial once, so it '
-                   + 'takes a minute or two.')) {
-            // Show something rather than a blank canvas.
-            const start = trials[0] ? trials[0].start_frame : 0;
-            await gotoFrame(start, { force: true });
-            return;
-        }
-        await runSelection();
-        if (!selection) return;
+        showSelectionPanel();
+        return;             // selGo / selSkip carry on from here
     }
+    renderPointGrid();
+    await goToNextPoint();
+}
+
+/* The panel over the canvas, which is both the question and the progress
+ * report for frame selection.
+ *
+ * It replaces a confirm() and a prompt(): the Mac app draws the page in a
+ * WKWebView, where a native dialog is one more thing between the click and
+ * the work, and a run that can take minutes needs to show that it is
+ * running anyway. */
+function showSelectionPanel() {
+    el('selPick').style.display = '';
+    el('selWork').style.display = 'none';
+    el('selectionPanel').classList.add('on');
+}
+
+function hideSelectionPanel() {
+    el('selectionPanel').classList.remove('on');
+}
+
+function setSelectionProgress(pct, phase) {
+    el('selBarFill').style.width = `${Math.max(0, Math.min(100, pct || 0))}%`;
+    el('selPhase').textContent = phase || 'Working\u2026';
+}
+
+async function selectionPanelSkip() {
+    hideSelectionPanel();
+    // Show something rather than a blank canvas.
+    const start = trials[0] ? trials[0].start_frame : 0;
+    await gotoFrame(start, { force: true });
+}
+
+async function selectionPanelGo() {
+    const n = parseInt(el('selCount').value, 10);
+    if (!Number.isFinite(n) || n < 1) {
+        toast('Pick a number of frames, 1 or more', 'err');
+        return;
+    }
+    el('selPick').style.display = 'none';
+    el('selWork').style.display = '';
+    setSelectionProgress(0, 'Starting');
+    await runSelection(n);
+    if (!selection) {
+        showSelectionPanel();       // it failed, and said why in a toast
+        return;
+    }
+    hideSelectionPanel();
+    el('guidedStatus').textContent = '';    // "Done · 100%" has had its say
     renderPointGrid();
     await goToNextPoint();
 }
@@ -1358,10 +1399,7 @@ async function loadSelection() {
     return selection;
 }
 
-async function runSelection() {
-    const n = parseInt(prompt(
-        'How many frames should k-means pick for this subject?', '30') || '', 10);
-    if (!Number.isFinite(n) || n < 1) return;
+async function runSelection(n) {
     el('guidedStatus').textContent = 'Selecting frames…';
     try {
         await api(`/api/labeling/${subjectId}/selection`, {
@@ -1405,6 +1443,7 @@ async function watchSelection() {
         } catch (e) { continue; }
         el('guidedStatus').textContent =
             `${st.phase || 'Selecting frames'} · ${Math.round(st.pct || 0)}%`;
+        setSelectionProgress(st.pct, st.phase);
         if (st.status === 'done' || st.status === 'failed') return st;
     }
 }
@@ -1831,6 +1870,8 @@ async function init() {
     });
     el('commitBtn').addEventListener('click', commit);
     el('nextPointBtn').addEventListener('click', goToNextPoint);
+    el('selGo').addEventListener('click', selectionPanelGo);
+    el('selSkip').addEventListener('click', selectionPanelSkip);
     el('exportBtn').addEventListener('click', exportForLabeling);
     const mpCb = el('showMpCb');
     mpCb.checked = showMp;

@@ -202,6 +202,39 @@ def run_windowed(port: int, proc: subprocess.Popen, env: dict) -> int:
         alert.setInformativeText_(str(message))
         return alert
 
+    # A dialog the page asked for, shown as a sheet on the app's window.
+    #
+    # Apple's pattern for the WKUIDelegate panels, and the reason this is
+    # not -runModal: a modal run loop started from inside one of these
+    # callbacks nests itself inside the run loop WebKit is already
+    # spinning while it waits for the answer.  What comes out is a window
+    # that stops repainting -- the page looks frozen, with its dialog
+    # already answered and the click that followed lost.  A sheet keeps
+    # the main run loop running and answers the page from its completion
+    # handler instead.
+    #
+    # Not a method on the delegate: PyObjC turns every method of an
+    # NSObject subclass into a selector, and a Python helper with
+    # defaults is not one.
+    live_sheets = []
+
+    def ask(message, buttons, field, then):
+        alert = make_alert(message)
+        for title in buttons:
+            alert.addButtonWithTitle_(title)
+        if field is not None:
+            alert.setAccessoryView_(field)
+        # Held until the sheet closes: nothing else on this side keeps a
+        # reference, and the completion block must outlive this call.
+        live_sheets.append(alert)
+
+        def finished(response):
+            if alert in live_sheets:
+                live_sheets.remove(alert)
+            then(response == 1000)          # NSAlertFirstButtonReturn
+
+        alert.beginSheetModalForWindow_completionHandler_(window, finished)
+
     # WKWebView implements none of the JS dialogs unless its UI delegate
     # does: without these, confirm() returns false and prompt() returns
     # null, so every "Export?" silently does nothing and the frame-count
@@ -211,31 +244,25 @@ def run_windowed(port: int, proc: subprocess.Popen, env: dict) -> int:
 
         def webView_runJavaScriptAlertPanelWithMessage_initiatedByFrame_completionHandler_(
                 self, view, message, frame, handler):
-            alert = make_alert(message)
-            alert.addButtonWithTitle_("OK")
-            alert.runModal()
-            handler()
+            ask(message, ["OK"], None, lambda _ok: handler())
 
         def webView_runJavaScriptConfirmPanelWithMessage_initiatedByFrame_completionHandler_(
                 self, view, message, frame, handler):
-            alert = make_alert(message)
-            alert.addButtonWithTitle_("OK")
-            alert.addButtonWithTitle_("Cancel")
-            handler(alert.runModal() == 1000)   # NSAlertFirstButtonReturn
+            ask(message, ["OK", "Cancel"], None, handler)
 
         def webView_runJavaScriptTextInputPanelWithPrompt_defaultText_initiatedByFrame_completionHandler_(
                 self, view, prompt, default_text, frame, handler):
-            alert = make_alert(prompt)
-            alert.addButtonWithTitle_("OK")
-            alert.addButtonWithTitle_("Cancel")
             field = NSTextField.alloc().initWithFrame_(NSMakeRect(0, 0, 320, 24))
             field.setStringValue_(default_text or "")
-            alert.setAccessoryView_(field)
-            if alert.runModal() == 1000:
-                field.validateEditing()
-                handler(field.stringValue())
-            else:
-                handler(None)
+
+            def answered(ok):
+                if ok:
+                    field.validateEditing()
+                    handler(field.stringValue())
+                else:
+                    handler(None)
+
+            ask(prompt, ["OK", "Cancel"], field, answered)
 
     class Reloader(NSObject):
         """WKWebView has -reload, which takes no sender, so the restart
