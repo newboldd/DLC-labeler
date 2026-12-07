@@ -1,9 +1,25 @@
-/* Subjects page: the list, its per-trial progress, and sync. */
+/* Subjects page: the list, its per-trial progress, and the two folders.
+ *
+ * There is no Sync button any more.  Scanning the folders is not a
+ * decision anybody makes -- it is what the page is for -- so it happens
+ * on load and again whenever a folder changes.  The filename is the
+ * record, so a rescan is the only way a video becomes a subject. */
 
 const subjectsPage = (() => {
     let subjects = [];
 
-    async function load() {
+    async function load({ rescan = false } = {}) {
+        const status = document.getElementById('syncStatus');
+        if (rescan) {
+            status.textContent = 'Scanning…';
+            try {
+                await post('/api/subjects/sync');
+                status.textContent = '';
+            } catch (e) {
+                status.textContent = 'Could not scan the folders — see the server log';
+            }
+        }
+        showDirs();
         subjects = await (await fetch('/api/subjects')).json();
         render();
         // Per-trial detail is one request per subject, so fetch it after the
@@ -19,10 +35,6 @@ const subjectsPage = (() => {
         if (!subjects.length) {
             table.style.display = 'none';
             hint.style.display = 'block';
-            fetch('/api/settings/status').then(r => r.json()).then(st => {
-                const el = document.getElementById('videoDirHint');
-                if (el && st.video_dir) el.textContent = st.video_dir;
-            }).catch(() => {});
             return;
         }
 
@@ -45,7 +57,7 @@ const subjectsPage = (() => {
                         ? `<button class="btn btn-sm" data-import="${s.name}"
                              title="Map these labels back onto ${s.package.subject
                                  || 'their subject'}'s video frames">Import labels</button>`
-                        : `<a class="btn btn-sm" href="/jobs?subject=${s.id}">Jobs</a>`}
+                        : ''}
                 </td>
             </tr>
         `).join('');
@@ -173,27 +185,142 @@ const subjectsPage = (() => {
         }
     }
 
-    async function sync() {
-        const btn = document.getElementById('syncBtn');
-        const status = document.getElementById('syncStatus');
-        btn.disabled = true;
-        status.textContent = 'Scanning…';
+    /* Which folders the app is reading, said plainly and always: aimed
+     * at the wrong one looks exactly like having no data. */
+    async function showDirs() {
         try {
-            const r = await (await fetch('/api/subjects/sync', { method: 'POST' })).json();
-            status.textContent = `${r.total} subject(s): ${r.created} new, `
-                + `${r.updated} updated, ${r.removed} removed`;
+            const st = await (await fetch('/api/settings/status')).json();
+            for (const [id, val] of [['videoDirNow', st.video_dir],
+                                     ['dataDirNow', st.dlc_dir],
+                                     ['videoDirHint', st.video_dir]]) {
+                const el = document.getElementById(id);
+                if (el && val) el.textContent = val;
+            }
+        } catch (e) { /* the bar keeps its placeholder */ }
+    }
+
+    /* ---- the folder picker ------------------------------------------
+     *
+     * The app lists the folders, not the browser: a directory input
+     * returns file contents rather than a location, and the Mac app
+     * draws the page in a WKWebView with no file dialog at all.  The
+     * server is on the machine that holds the folders anyway. */
+    let picking = null;          // "video" | "data"
+    let pickPath = '';
+
+    const PICK_TITLES = {
+        video: 'Choose the folder holding the trial videos',
+        data: 'Choose the data folder — labels, frame selections, MediaPipe',
+    };
+
+    function openPicker(which) {
+        picking = which;
+        document.getElementById('fmTitle').textContent = PICK_TITLES[which];
+        document.getElementById('folderModal').classList.add('on');
+        browse('');              // the server starts at the home folder
+    }
+
+    function closePicker() {
+        document.getElementById('folderModal').classList.remove('on');
+        picking = null;
+    }
+
+    async function browse(path) {
+        const list = document.getElementById('fmList');
+        list.innerHTML = '<div class="fm-empty">Reading…</div>';
+        let d;
+        try {
+            d = await (await fetch(`/api/settings/browse?path=${encodeURIComponent(path)}`)).json();
+        } catch (e) {
+            list.innerHTML = '<div class="fm-empty">Could not read that folder.</div>';
+            return;
+        }
+        if (d.detail) {           // the server refused it
+            list.innerHTML = `<div class="fm-empty">${d.detail}</div>`;
+            return;
+        }
+        pickPath = d.path;
+        document.getElementById('fmPath').textContent = d.path;
+        document.getElementById('fmType').value = '';
+        document.getElementById('fmCounts').textContent = describe(d.counts);
+        document.getElementById('fmUp').disabled = !d.parent;
+        list.innerHTML = d.dirs.length
+            ? d.dirs.map(x => `<button data-go="${encodeURIComponent(x.path)}">${x.name}/</button>`).join('')
+            : '<div class="fm-empty">No folders in here.</div>';
+        list.querySelectorAll('[data-go]').forEach(b =>
+            b.addEventListener('click', () => browse(decodeURIComponent(b.dataset.go))));
+        document.getElementById('fmUp').onclick = () => d.parent && browse(d.parent);
+        document.getElementById('fmHome').onclick = () => browse(d.home);
+    }
+
+    /* What this folder looks like it holds.  "Is this the right one?" is
+     * the question a list of names cannot answer, and the folder people
+     * mean is usually the one with the files in it. */
+    function describe(counts) {
+        if (!counts) return '';
+        const bits = [];
+        if (counts.videos) bits.push(`${counts.videos} video(s)`);
+        if (counts.mediapipe) bits.push(`${counts.mediapipe} MediaPipe file(s)`);
+        if (counts.selections) bits.push(`${counts.selections} frame selection(s)`);
+        if (counts.labels) bits.push(`${counts.labels} label file(s)`);
+        return bits.length ? `Here: ${bits.join(' · ')}` : 'Nothing this app reads in here.';
+    }
+
+    function goTyped() {
+        const typed = document.getElementById('fmType').value.trim();
+        if (typed) browse(typed);
+    }
+
+    async function choosePicked() {
+        const which = picking;
+        const btn = document.getElementById('fmChoose');
+        btn.disabled = true;
+        try {
+            const r = await postJSON('/api/settings/dir', { which, path: pickPath });
+            closePicker();
+            document.getElementById('syncStatus').textContent =
+                `${which === 'video' ? 'Video' : 'Data'} dir set · `
+                + `${r.synced.total} subject(s)`;
             await load();
         } catch (e) {
-            status.textContent = 'Sync failed — see the server log';
+            alert(`Could not use that folder: ${e.message}`);
         } finally {
             btn.disabled = false;
         }
     }
 
+    async function postJSON(url, body) {
+        const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        if (!r.ok) {
+            let detail = r.statusText;
+            try { detail = (await r.json()).detail || detail; } catch (e) { /* not JSON */ }
+            throw new Error(detail);
+        }
+        return r.json();
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
-        document.getElementById('syncBtn').addEventListener('click', sync);
-        load();
+        document.getElementById('setVideoDirBtn')
+            .addEventListener('click', () => openPicker('video'));
+        document.getElementById('setDataDirBtn')
+            .addEventListener('click', () => openPicker('data'));
+        document.getElementById('emptySetVideoDir')
+            .addEventListener('click', () => openPicker('video'));
+        document.getElementById('fmGo').addEventListener('click', goTyped);
+        document.getElementById('fmType').addEventListener('keydown', e => {
+            if (e.key === 'Enter') goTyped();
+        });
+        document.getElementById('fmCancel').addEventListener('click', closePicker);
+        document.getElementById('fmChoose').addEventListener('click', choosePicked);
+        document.getElementById('folderModal').addEventListener('click', e => {
+            if (e.target.id === 'folderModal') closePicker();
+        });
+        load({ rescan: true });
     });
 
-    return { load, sync };
+    return { load };
 })();

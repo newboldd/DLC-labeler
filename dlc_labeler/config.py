@@ -124,8 +124,16 @@ class Settings:
 
     @property
     def dlc_path(self) -> Path:
-        """DLC project directory — in DATA_DIR, so data stays out of the code."""
-        return DATA_DIR / "dlc"
+        """The label directory: labels, frame selections, DLC projects.
+
+        Settable, because it is the folder that travels.  A collaborator
+        is handed one of these -- somebody else's labels, the k-means
+        selections that go with them, and the MediaPipe landmarks for the
+        same recordings -- copies it, and points the app at it.  Only the
+        videos are a separate folder, because they are the one part
+        nobody re-sends.  Defaults to DATA_DIR/dlc, where it was fixed.
+        """
+        return Path(self.dlc_dir) if self.dlc_dir else DATA_DIR / "dlc"
 
     @property
     def packages_path(self) -> Path:

@@ -24,6 +24,49 @@
             background: var(--bg); padding: 1px 5px; border-radius: 3px;
             font-family: monospace; color: var(--text);
         }
+        /* The two folders the app needs, shown wherever you are, because
+           pointing at the wrong one looks exactly like having no data. */
+        .dir-bar {
+            display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center;
+            font-size: 12px; color: var(--text-muted); margin: -4px 0 14px;
+        }
+        .dir-bar code {
+            font-family: monospace; color: var(--text); background: var(--bg);
+            padding: 1px 5px; border-radius: 3px; word-break: break-all;
+        }
+        /* Folder picker.  Served by the app rather than the browser: a
+           directory input hands back file contents, never a location,
+           and the Mac app's WKWebView has no file dialog at all. */
+        .fm-back {
+            position: fixed; inset: 0; z-index: 90; display: none;
+            align-items: center; justify-content: center; padding: 24px;
+            background: rgba(31, 15, 58, .72);
+        }
+        .fm-back.on { display: flex; }
+        .fm {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: var(--radius); width: 560px; max-width: 100%;
+            padding: 18px; display: flex; flex-direction: column; gap: 10px;
+        }
+        .fm h3 { margin: 0; font-size: 15px; }
+        .fm-path {
+            font-family: monospace; font-size: 12px; color: var(--text);
+            background: var(--bg); padding: 6px 8px; border-radius: 3px;
+            word-break: break-all;
+        }
+        .fm-counts { font-size: 12px; color: var(--text-muted); min-height: 16px; }
+        .fm-list {
+            height: 260px; overflow: auto; border: 1px solid var(--border);
+            border-radius: 3px; background: var(--bg);
+        }
+        .fm-list button {
+            display: block; width: 100%; text-align: left; border: 0;
+            background: none; color: var(--text); font-size: 13px;
+            padding: 6px 10px; cursor: pointer; font-family: inherit;
+        }
+        .fm-list button:hover { background: var(--bg-hover); }
+        .fm-empty { padding: 10px; font-size: 12px; color: var(--text-muted); }
+        .fm-actions { display: flex; gap: 8px; align-items: center; }
     </style>
 </head>
 <body>
@@ -31,18 +74,28 @@
 
     <div class="container">
         <div class="card">
-            <h2 style="display:flex;align-items:center;gap:10px;">
+            <h2 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 Subjects
-                <button class="btn btn-sm" id="syncBtn" title="Re-scan the data directory for new videos, DLC projects and labeling packages">Sync from disk</button>
+                <button class="btn btn-sm" id="setVideoDirBtn"
+                        title="Choose the folder holding the trial videos">Set video dir</button>
+                <button class="btn btn-sm" id="setDataDirBtn"
+                        title="Choose the folder holding labels, frame selections and MediaPipe landmarks">Set data dir</button>
                 <span id="syncStatus" style="font-size:12px;color:var(--text-muted);"></span>
             </h2>
 
+            <div class="dir-bar">
+                <span>Videos <code id="videoDirNow">…</code></span>
+                <span>Data <code id="dataDirNow">…</code></span>
+            </div>
+
             <div id="emptyHint" class="empty-hint" style="display:none;">
-                No subjects yet.<br>
-                Put trial videos named <code>{Subject}_{Trial}.mp4</code>
-                (for example <code>Con01_R1.mp4</code>) in<br>
-                <code id="videoDirHint">the video directory</code>
-                and press <strong>Sync from disk</strong>.
+                <strong>No videos found.</strong><br>
+                This app reads a folder of recordings; it does not hold them.<br>
+                <button class="btn btn-primary" id="emptySetVideoDir"
+                        style="margin:12px 0 10px;">Set video dir</button><br>
+                It is looking in <code id="videoDirHint">the video directory</code>
+                for files named <code>{Subject}_{Trial}.mp4</code> —
+                for example <code>Con01_R1.mp4</code>.
             </div>
 
             <table class="subject-table" id="subjectTable" style="display:none;">
@@ -62,23 +115,61 @@
 
         <div class="card">
             <h2>How this works</h2>
+            <p style="font-size:13px;color:var(--text-muted);line-height:1.7;margin:0 0 10px;">
+                Two folders: the <strong>video dir</strong> holds the recordings,
+                and the <strong>data dir</strong> holds everything this app
+                writes or is given — labels, the frame selections k-means made,
+                and the MediaPipe landmarks that aim the zoom. The data dir is
+                the one that travels: a collaborator hands you theirs and their
+                labels show up here as done.
+            </p>
             <ol style="font-size:13px;color:var(--text-muted);line-height:1.9;padding-left:20px;">
-                <li>Run <strong>MediaPipe</strong> on a subject from the
-                    <a href="/jobs">Jobs</a> page. It finds the hand, which frames the
-                    default zoom while you label.</li>
-                <li>On the <a href="/label">Label</a> page, place keypoints on a
-                    spread of frames and press <strong>Save &amp; commit</strong>.</li>
-                <li>Run <strong>Train</strong> from Jobs. It builds the training set,
-                    trains, and analyzes every trial.</li>
-                <li>Back on Label, switch to <strong>Correct</strong>, fix the
-                    predictions that are wrong, and save.</li>
-                <li>Switch to <strong>Refine</strong>, pick the corrected frames worth
-                    training on, commit, then run <strong>Refine</strong> from Jobs.</li>
+                <li>Point at both folders with the buttons above. Subjects appear
+                    on their own — the filename is the record, so there is nothing
+                    to register.</li>
+                <li>Open a subject on the <a href="/label">Label</a> page. If
+                    nobody has chosen frames for it yet, it offers to; if somebody
+                    has, you get theirs.</li>
+                <li>Place the two points on each selected frame, on both cameras.
+                    Labels save as you place them.</li>
+                <li>Press <strong>Export for DLC training</strong> when a subject is
+                    done. That writes a DeepLabCut project, and it is where this app
+                    stops — run DeepLabCut yourself against what it wrote.</li>
             </ol>
+            <p style="font-size:13px;color:var(--text-muted);line-height:1.7;margin:10px 0 0;">
+                Videos with no MediaPipe landmarks still label, just without the
+                zoom aimed for you. <code>scripts/prepare.py</code> fills them in.
+            </p>
+        </div>
+
+        <!-- The folder picker.  See the note by .fm-back above for why the
+             app serves this instead of using a file dialog. -->
+        <div class="fm-back" id="folderModal">
+            <div class="fm">
+                <h3 id="fmTitle">Choose a folder</h3>
+                <div class="fm-path" id="fmPath">…</div>
+                <!-- Clicking down from home does not reach an external
+                     drive or a share, which is where recordings often
+                     live, so a path can be pasted straight in. -->
+                <div class="fm-actions">
+                    <input type="text" id="fmType" placeholder="…or paste a path"
+                           style="flex:1;font-family:monospace;font-size:12px;">
+                    <button class="btn btn-sm" id="fmGo">Go</button>
+                </div>
+                <div class="fm-counts" id="fmCounts"></div>
+                <div class="fm-list" id="fmList"></div>
+                <div class="fm-actions">
+                    <button class="btn btn-sm" id="fmUp">Up</button>
+                    <button class="btn btn-sm" id="fmHome">Home</button>
+                    <span style="flex:1;"></span>
+                    <button class="btn btn-sm" id="fmCancel">Cancel</button>
+                    <button class="btn btn-sm btn-primary" id="fmChoose">Use this folder</button>
+                </div>
+            </div>
         </div>
     </div>
 
     <script src="/static/js/nav.js?v=3"></script>
-    <script src="/static/js/subjects.js?v=3"></script>
+    <script src="/static/js/subjects.js?v=4"></script>
 </body>
 </html>

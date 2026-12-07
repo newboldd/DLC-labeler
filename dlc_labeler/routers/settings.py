@@ -99,6 +99,116 @@ class CalibrationValidate(BaseModel):
     path: str
 
 
+VIDEO_SUFFIXES = (".mp4", ".mov", ".avi")
+
+# Which setting each of the page's two buttons writes.  Two, because
+# the MediaPipe landmarks live in the data directory beside the labels
+# they were used to aim: one folder is what a collaborator receives.
+DIR_SETTINGS = {"video": "video_dir", "data": "dlc_dir"}
+
+
+def _folder_counts(d: Path) -> dict:
+    """What a candidate folder looks like it holds.
+
+    Every picker shows this, because "is this the right folder?" is the
+    one question a list of folder names cannot answer.  The globs are
+    depth-bounded on purpose: this runs on every click.
+    """
+    try:
+        videos = sum(1 for f in d.iterdir()
+                     if f.is_file() and f.suffix.lower() in VIDEO_SUFFIXES)
+    except OSError:
+        return {}
+    found = {
+        "videos": videos,
+        "mediapipe": len(list(d.glob("*/*/mediapipe*.npz"))),
+        "selections": len(list(d.glob("*/selection.json"))),
+        "labels": len(list(d.glob("*/labeled-data/*/CollectedData*.csv"))),
+    }
+    # Look through a dlc/ wrapper, the same one set_dir accepts: the
+    # folder somebody should choose must not read as empty because the
+    # subject folders are one level further down than the glob looks.
+    if not any(found.values()) and (d / "dlc").is_dir():
+        inner = _folder_counts(d / "dlc")
+        if any(inner.values()):
+            return inner
+    return found
+
+
+@router.get("/browse")
+def browse_folders(path: str = "") -> dict:
+    """The folders inside `path`, for the page's folder picker.
+
+    The picker is served from here because the page cannot do it: a
+    browser's directory input hands back file contents, never a
+    location, and the Mac app draws the page in a WKWebView with no file
+    dialog of its own.  The server, meanwhile, is on the machine that
+    holds the folders.
+
+    Directory names only -- nothing here reads a file.
+    """
+    home = Path.home()
+    here = Path(path).expanduser() if path else home
+    try:
+        here = here.resolve()
+    except OSError:
+        here = home
+    if not here.is_dir():
+        raise HTTPException(404, f"No folder at {here}")
+
+    try:
+        dirs = sorted((d for d in here.iterdir()
+                       if d.is_dir() and not d.name.startswith(".")),
+                      key=lambda d: d.name.lower())
+    except PermissionError:
+        raise HTTPException(403, f"No permission to list {here}")
+
+    return {
+        "path": str(here),
+        "name": here.name or str(here),
+        "parent": str(here.parent) if here.parent != here else None,
+        "dirs": [{"name": d.name, "path": str(d)} for d in dirs],
+        "counts": _folder_counts(here),
+        "home": str(home),
+    }
+
+
+class DirReq(BaseModel):
+    which: str          # "video" | "data"
+    path: str
+
+
+@router.post("/dir")
+def set_dir(req: DirReq) -> dict:
+    """Point one of the three directories somewhere, and rescan.
+
+    The rescan is the point: picking a folder and then having to press a
+    second button to make the app look at it is the step this replaces.
+    """
+    key = DIR_SETTINGS.get(req.which)
+    if key is None:
+        raise HTTPException(400, f"Unknown directory {req.which!r}")
+    chosen = Path(req.path).expanduser()
+    if not chosen.is_dir():
+        raise HTTPException(400, f"No folder at {chosen}")
+    # A data directory arrives in either shape: the subject folders at
+    # the top, or a dlc/ holding them -- depending on whether whoever
+    # sent it zipped the folder or its parent.  Take either rather than
+    # making somebody understand the difference.
+    if req.which == "data" and (chosen / "dlc").is_dir():
+        chosen = chosen / "dlc"
+
+    settings = get_settings()
+    settings.update({key: str(chosen.resolve())})
+    from ..services.calibration import clear_calibration_cache
+    clear_calibration_cache()
+
+    from .subjects import sync_from_filesystem
+    synced = sync_from_filesystem()
+    return {"which": req.which, "path": str(chosen.resolve()),
+            "counts": _folder_counts(chosen), "synced": synced}
+
+
 @router.post("/validate-calibration")
 def validate_calibration(req: CalibrationValidate) -> dict:
     """Check that a calibration YAML exists and carries a K1 matrix."""
