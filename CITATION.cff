@@ -2,14 +2,15 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it using the metadata below."
 title: "DLC Labeler"
 abstract: >
-  A web app for DeepLabCut keypoint labeling on stereo video: manual
-  frame labeling, MediaPipe-assisted framing, model predictions in 2D and
-  3D, correction and refinement rounds, and local job management. A
-  stripped-down fork of Movement Tracker focused on field-standard
-  DeepLabCut analysis.
+  A web app for building DeepLabCut training sets from stereo video. It
+  picks the frames worth labeling with DeepLabCut's own k-means
+  selection, aims each point from MediaPipe landmarks left on disk by
+  Movement Tracker, and writes a DeepLabCut project. It runs neither
+  MediaPipe nor DeepLabCut: training and inference happen elsewhere.
+  Originally a fork of Movement Tracker.
 authors:
   - family-names: Newbold
     given-names: Dillan
-repository-code: https://github.com/newboldd/movement-tracker
+repository-code: https://github.com/newboldd/DLC-labeler
 license: BUSL-1.1
 type: software

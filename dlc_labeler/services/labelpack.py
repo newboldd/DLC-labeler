@@ -87,7 +87,7 @@ Label {n_points} point{plural} on every frame, in this order:
 
 To label them
 -------------
-1. Install DLC Labeler:  https://github.com/newboldd/movement-tracker
+1. Install DLC Labeler:  https://github.com/newboldd/DLC-labeler
    Clone it, then run ./setup.sh (macOS, Linux) or run.bat (Windows).
    package.json records the exact version this folder was made with, if
    you ever need to match it.
