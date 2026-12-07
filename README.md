@@ -134,7 +134,7 @@ which is what a labeling set should span. Where MediaPipe has nothing,
 the whole frame stands in. The result is saved to
 `dlc/{Subject}/selection.json`, so it only runs once.
 
-**Placing the points.** `N` takes you to the next point nobody has
+**Placing the points.** `S` takes you to the next point nobody has
 placed, on the right frame and camera, zoomed on MediaPipe's guess at
 that exact point — close enough that placing it is one click. Points go
 thumb then index, each on both cameras in turn, so the pairing you can
@@ -148,14 +148,15 @@ That walk is a suggestion, not a rail. What a click places follows the
 view: switch camera (`E`) and you are placing on that camera, step to
 another selected frame (`↑` `↓`) and you are placing on that frame, and
 a second click on a frame that already has its thumb places its index.
-Whatever you label becomes the point the grid shows as current, so there
-is never a target to set first.
+The grid follows what you placed rather than what you are about to
+place, so the thumb stays lit until the click that moves on to the
+index — and there is never a target to set first.
 
 The one thing refused is a frame outside the selection. Only selected
 frames are exported, so a label on a neighbour would never be written
 out but would still look placed. Stepping to neighbouring frames to see
 how the point moves is still expected: the view gets an orange border
-and a **Back to target** button (`B`) whenever you are on a frame that
+and a **Back to target** button (`A`) whenever you are on a frame that
 cannot be labeled, and going back keeps your zoom and pan so the
 comparison survives the trip.
 
@@ -267,8 +268,8 @@ it touches Python, the server restarts.
 
 | | |
 |---|---|
-| `N` | next unlabeled point |
-| `B` | back to the target frame |
+| `S` | next unlabeled point |
+| `A` | back to the target frame |
 | `←` `→` | previous / next frame (`Shift` for 10) |
 | `↑` `↓` | previous / next selected frame |
 | `Space` | play / pause |

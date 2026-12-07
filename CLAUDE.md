@@ -119,7 +119,7 @@ picks N frames per *subject* (one pick is one frame, labeled on every
 camera, so the clustering feature is both cameras' MediaPipe crops side
 by side), saved to `dlc/{subject}/selection.json`.
 
-`N` walks them frame-major, then bodypart, then camera (thumb OS, thumb
+`S` walks them frame-major, then bodypart, then camera (thumb OS, thumb
 OD, index OS, index OD) — `guidedRows()` defines that order. The grid
 does not: it is one row per bodypart, one column per frame, and a cell
 holds both cameras — half (yellow) when one is placed, done (green) when
@@ -137,10 +137,15 @@ missing — so switching camera labels the other half, stepping to another
 selected frame labels it, and a second click on a frame that already has
 its thumb places its index. `adoptTargetFromView()` then makes wherever
 you landed the point being labeled, which is why the arrows and the grid
-need no separate "set target" step. The one refusal is a frame outside
+need no separate "set target" step. The grid highlight follows
+`guidedTarget`, not `activePoint()`: placing the thumb leaves the thumb
+lit, and it is the next click that moves the highlight to the index.
+The keys are `S` (next point) and `A` (back to the target) because the
+mouse is in the right hand all session, so the keys it works with have
+to be under the left. The one refusal is a frame outside
 the selection: only selected frames are exported, so a label there would
 never be written out but would still look placed. `guidedTarget.forced`
-is what keeps an explicitly asked point (a grid cell, `N`) selected even
+is what keeps an explicitly asked point (a grid cell, `S`) selected even
 once it is placed, so a filled cell can be clicked to redo it.
 
 `POST /{id}/selection` runs on a thread and reports into

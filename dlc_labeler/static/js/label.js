@@ -657,7 +657,7 @@ function placeLabel(ix, iy) {
     const pt = activePoint();
     if (!pt) {
         setLabelInfo(`Frame ${currentFrame} is not one of the selected `
-                   + 'frames — press B to go back to the one being labeled.',
+                   + 'frames — press A to go back to the one being labeled.',
                      'refusal');
         return;
     }
@@ -685,7 +685,7 @@ function placeLabel(ix, iy) {
         // camera, so naming it beats "place the next one".
         const next = nextUnlabeledPoint(currentPointIndex());
         setLabelInfo(`${bp} (${currentSide}) placed`
-            + (next ? ` — N for ${next.bp} (${next.side}), `
+            + (next ? ` — S for ${next.bp} (${next.side}), `
                       + `frame ${next.frame.global_frame}`
                     : ' — that was the last one'));
     }
@@ -1121,7 +1121,7 @@ async function goToPoint(pt) {
         renderPointGrid();
         setLabelInfo(`Place ${aim.bp} (${aim.side}) — frame ${pt.frame.global_frame}`
             + (offFrame ? ' · MediaPipe puts it outside the frame; place it '
-                        + 'where you see it, or press N to skip' : ''));
+                        + 'where you see it, or press S to skip' : ''));
         updateTargetBanner();
     } catch (e) {
         // Never leave the guard latched: a stuck guard silently swallows
@@ -1134,6 +1134,12 @@ async function goToPoint(pt) {
 }
 
 /* The point a click would place, worked out from where the view is.
+ *
+ * Not the same thing as the point being labeled (`guidedTarget`, which
+ * is what the grid highlights). On a frame whose thumb is already
+ * placed, the point being labeled stays the thumb and a click places the
+ * index — that is how the second click finishes a camera without a trip
+ * through the grid, and why the two are worked out separately.
  *
  * null when this frame is not one of the selected ones, which is the one
  * place labeling is refused. */
@@ -1194,7 +1200,7 @@ function updateTargetBanner() {
     const away = !pt;
     el('backToTargetBtn').style.display = away ? '' : 'none';
     el('vp2d').classList.toggle('off-target', away);
-    el('backToTargetBtn').textContent = `Back to frame ${targetFrame()} (B)`;
+    el('backToTargetBtn').textContent = `Back to frame ${targetFrame()} (A)`;
     // A refusal has to go once the view is somewhere that can be
     // labeled, or it reads as a complaint about the frame you just
     // reached.
@@ -1286,7 +1292,9 @@ function renderPointGrid() {
     frames.forEach((f, i) => cells.push(
         `<span class="chdr" title="frame ${f.global_frame}">${i + 1}</span>`));
 
-    const active = activePoint();
+    // guidedTarget, not activePoint(): placing a thumb leaves the thumb
+    // selected, and it is the *next click* that moves on to the index.
+    const active = guidedTarget;
     for (const bp of bodyparts) {
         cells.push(`<span class="rlabel">${bp[0].toUpperCase()}${bp.slice(1)}</span>`);
         frames.forEach((f, frameIdx) => {
@@ -1653,8 +1661,8 @@ function updateShortcuts() {
         ['&uarr; &darr;', 'previous / next selected frame'],
         ['Space', 'play / pause'],
         ['E', 'switch camera'],
-        ['N', 'next unlabeled point'],
-        ['B', 'back to the target frame'],
+        ['S', 'next unlabeled point'],
+        ['A', 'back to the target frame'],
         ['Ctrl/&#8984; Z', 'undo'],
         ['Ctrl/&#8984; &#8679; Z', 'redo'],
         ['Right-click', 'remove a point'],
@@ -1781,8 +1789,10 @@ function onKeyDown(e) {
         case 'ArrowDown':  e.preventDefault(); stepSelectedFrame(1); break;
         case ' ': e.preventDefault(); togglePlay(); break;
         case 'e': case 'E': toggleSide(); break;
-        case 'n': case 'N': goToNextPoint(); break;
-        case 'b': case 'B': backToTarget(); break;
+        // S and A, not N and B: the mouse is in the right hand all
+        // session, so the keys it works with have to be under the left.
+        case 's': case 'S': goToNextPoint(); break;
+        case 'a': case 'A': backToTarget(); break;
     }
 }
 
