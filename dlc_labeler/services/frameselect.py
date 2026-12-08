@@ -36,6 +36,7 @@ import cv2
 import numpy as np
 
 from ..config import get_settings
+from .labeltargets import targets_from_labels
 from .mediapipe_data import N_JOINTS
 from .video import build_trial_map, get_subject_videos
 
@@ -596,10 +597,25 @@ def save_selection(subject_name: str, selections: list[dict],
 
 
 def load_selection(subject_name: str) -> dict | None:
-    """The saved selection for a subject, or None when it has never run."""
+    """The selection for a subject, or None when there is nothing to walk.
+
+    Normally this is ``selection.json``, written by the k-means run.  A
+    subject that arrives already labeled has no such file -- a shared
+    data directory carries labels, not the chooser's working notes --
+    and without one the Label page offers to pick frames, as though
+    nobody had ever labeled it, and refuses every click because no frame
+    is a target.  The labels are right there in the CSVs and cannot be
+    reviewed.
+
+    So when the file is missing we derive the selection from the labels
+    themselves: the frames somebody labeled are, by definition, the
+    frames that were chosen.  Nothing is written to disk -- the folder
+    may be read-only, or shared, and a derived answer that goes stale is
+    worse than one recomputed each time it is asked for.
+    """
     path = selection_path(subject_name)
     if not path.is_file():
-        return None
+        return selection_from_labels(subject_name)
     try:
         payload = json.loads(path.read_text())
     except (OSError, ValueError) as e:
@@ -608,6 +624,34 @@ def load_selection(subject_name: str) -> dict | None:
     if not str(payload.get("schema", "")).startswith("dlc-labeler-selection/"):
         return None
     return _localise(subject_name, payload)
+
+
+def selection_from_labels(subject_name: str) -> dict | None:
+    """A selection built from the subject's existing labels, or None."""
+    subject_dir = get_settings().dlc_path / subject_name
+    pairs = targets_from_labels(subject_dir)
+    if not pairs:
+        return None
+    payload = {
+        "schema": "dlc-labeler-selection/1",
+        "subject": subject_name,
+        "n_pick": len(pairs),
+        "step": 1,
+        "seed": None,
+        "method": "from-existing-labels",
+        "derived": True,
+        "notes": ["Target frames read from the labels already in "
+                  "labeled-data, because this subject has no "
+                  "selection.json."],
+        "frames": [{"trial_name": stem, "local_frame": local,
+                    "crops": {}} for stem, local in pairs],
+    }
+    local = _localise(subject_name, payload)
+    # Every labeled frame named a trial this copy does not have.  An
+    # empty selection is a worse answer than none: the page would draw a
+    # grid with no cells and refuse every click, with nothing on screen
+    # to say why.  None gets the "choose frames" panel back.
+    return local if local.get("frames") else None
 
 
 def _localise(subject_name: str, payload: dict) -> dict:

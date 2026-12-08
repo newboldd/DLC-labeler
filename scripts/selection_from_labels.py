@@ -32,33 +32,12 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-META_NAME = "label_metadata.json"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from dlc_labeler.services.labeltargets import (  # noqa: E402
+    LABEL_METADATA as META_NAME, targets_from_labels as targets)
+
 SCHEMA = "dlc-labeler-selection/1"
-
-
-def targets(subject_dir: Path) -> list[tuple[str, int]]:
-    """Every (trial stem, local frame) a label was placed on, deduplicated.
-
-    One frame labeled on two cameras is one target, not two: a target is
-    a frame, and the page walks its cameras itself.
-    """
-    rounds = sorted((subject_dir / "labeled-data").glob("*/"))
-    found: set[tuple[str, int]] = set()
-    for round_dir in rounds:
-        meta_path = round_dir / META_NAME
-        if not meta_path.is_file():
-            continue
-        try:
-            meta = json.loads(meta_path.read_text())
-        except (OSError, ValueError) as e:
-            print(f"  ! could not read {meta_path}: {e}", file=sys.stderr)
-            continue
-        for where in meta.values():
-            video = where.get("video_file") or ""
-            local = where.get("local_frame")
-            if video and local is not None:
-                found.add((Path(video).stem, int(local)))
-    return sorted(found)
 
 
 def rename_trial(stem: str, old_subject: str, new_subject: str) -> str:

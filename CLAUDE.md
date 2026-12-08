@@ -119,6 +119,16 @@ picks N frames per *subject* (one pick is one frame, labeled on every
 camera, so the clustering feature is both cameras' MediaPipe crops side
 by side), saved to `dlc/{subject}/selection.json`.
 
+A subject with no `selection.json` but labels on disk does not get the
+k-means panel: `selection_from_labels()` derives the targets from the
+`label_metadata.json` sidecars, in memory, on every read. A shared data
+folder carries labels, not the chooser's working notes, so without this
+a finished subject looks untouched and refuses every click — the labels
+are right there in the CSVs and unreachable. `services/labeltargets.py`
+holds the reading half, stdlib only, because
+`scripts/selection_from_labels.py` runs it by hand against a data folder
+without the venv.
+
 `S` walks them frame-major, then bodypart, then camera (thumb OS, thumb
 OD, index OS, index OD) — `guidedRows()` defines that order. The grid
 does not: it is one row per bodypart, one column per frame, and a cell

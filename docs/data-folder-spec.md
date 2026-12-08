@@ -78,7 +78,18 @@ files unchanged** — do not re-slice or re-index them.
 
 One per subject, at `{Subject}/selection.json`. Written by the app, so
 the honest instruction is to copy the existing file rather than
-synthesise one. Schema `dlc-labeler-selection/1`:
+synthesise one.
+
+**Optional for a subject that already has labels.** When the file is
+missing, the app derives the target frames from the `label_metadata.json`
+sidecars under `labeled-data/` — the frames somebody labeled are the
+frames that were chosen — so a finished subject opens for review with no
+`selection.json` at all. You need one only to aim a subject that has *no*
+labels yet at a particular set of frames; `scripts/selection_from_labels.py`
+writes it, and `--as OTHER` points the same frames at a copy of the video
+under another subject name.
+
+Schema `dlc-labeler-selection/1`:
 
 ```json
 {
