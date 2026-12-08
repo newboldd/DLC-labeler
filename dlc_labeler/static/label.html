@@ -209,13 +209,12 @@
                 <button class="btn btn-sm btn-warn" id="backToTargetBtn" style="display:none;"
                         title="Return to the frame being labeled, keeping your zoom (A)">Back to target (A)</button>
                 <label class="mini" style="display:flex;align-items:center;gap:4px;cursor:pointer;"
-                       title="Move to the next point as soon as you place one, instead of waiting for N">
+                       title="Move to the next point as soon as you place one, instead of waiting for S">
                     <input type="checkbox" id="autoAdvanceCb"> advance automatically
                 </label>
                 <span class="mini" id="guidedStatus"></span>
-                <button class="btn btn-sm" id="exportBtn" style="margin-left:auto;"
-                        title="Write these frames as a folder to send to someone else to label">Export for labeling</button>
                 <button class="btn btn-sm btn-success" id="commitBtn"
+                        style="margin-left:auto;"
                         title="Write the labels as a DeepLabCut project to train on">Export for DLC training</button>
             </div>
 
@@ -231,6 +230,6 @@
     </div>
 
     <script src="/static/js/nav.js?v=5"></script>
-    <script src="/static/js/label.js?v=17" type="module"></script>
+    <script src="/static/js/label.js?v=18" type="module"></script>
 </body>
 </html>

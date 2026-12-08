@@ -295,9 +295,10 @@ schema pass (which would otherwise be a silent no-op).
   for `dlc-labeler` before opening a window on it.
 - **WKWebView implements no JS dialogs.** `confirm()` returns false and
   `prompt()` returns null unless the UI delegate implements the three
-  panel methods — which `scripts/mac_app.py` does, because the page uses
-  all three. Adding a fourth kind of dialog to the page means adding it
-  there too.
+  panel methods — which `scripts/mac_app.py` does. The page uses
+  `alert()` and `confirm()`; the prompt panel is implemented too and
+  currently unused. Adding a fourth kind of dialog to the page means
+  adding it there too.
 - **Port and browser**: both apps default to 8080. `scripts/launcher.py`
   answers both launch questions — `free <port>` (by binding, not by
   parsing lsof/netstat) and `open <port>` (which waits for the server to

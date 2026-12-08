@@ -193,17 +193,17 @@ frame is finished.
 Point Settings at a calibration YAML, and map subjects to cameras with a
 `camera_assignments.yaml` in the data directory's `calibration/` folder.
 
-## Sending frames out to be labeled
+## Labeling packages
 
-Labeling parallelises across people. **Export for labeling** writes the
-frames this subject already selected as a self-contained folder — a
-*package* — that someone else can label without the videos and without
-MediaPipe.
+A *package* is a self-contained folder of frames — images, the crop
+geometry that puts the labels back, and instructions — that someone can
+label without the videos and without MediaPipe.
 
-It exports the same frames the page would have shown you, read back from
-`selection.json`, so what a collaborator labels is exactly the set you
-would have labeled and their labels drop straight back onto the same
-frames. If a face-blurred render exists, the frames are cut from that.
+There is no button for writing one. Handing over the data directory
+itself is the route these instructions take, because a package carries
+neither the calibration nor the MediaPipe landmarks: no stereo
+distances, and no pre-aimed zoom. `POST /api/packages/export` still
+writes one for the case where the videos genuinely cannot travel.
 
 ```
 Con01_label_20260408/
@@ -217,13 +217,13 @@ Con01_label_20260408/
 ```
 
 **To label one**, install this app, drop the folder into the data
-directory under `packages/`, and press **Sync from disk** — it appears
+directory under `packages/`, and reload the Subjects page — it appears
 as a subject and opens on the Label page like any other. Labels save
 into `labels/labels.csv` inside the folder as they go, so sending the
 whole folder back is all there is to it.
 
-**To bring one home**, drop the returned folder into `packages/`, press
-Sync, and press **Import labels** on its row. Each image's labels are
+**To bring one home**, drop the returned folder into `packages/`,
+reload the Subjects page, and press **Import labels** on its row. Each image's labels are
 mapped back through its crop offset onto the original video frame and
 merged into the subject's labeling session. It always runs a dry pass
 first and tells you how many frames will land, how many images never

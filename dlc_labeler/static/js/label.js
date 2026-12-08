@@ -1459,53 +1459,6 @@ async function watchSelection() {
     }
 }
 
-/* Send these frames to somebody else to label.
- *
- * Writes the selection as a self-contained folder — images, the crop
- * geometry that puts the labels back, and instructions — so the person
- * labeling needs this app and nothing else. */
-async function exportForLabeling() {
-    if (!selection) { toast('Pick frames for this subject first', 'err'); return; }
-    const name = prompt('Folder name for the package (blank for the default):',
-                        '');
-    if (name === null) return;
-
-    const btn = el('exportBtn');
-    btn.disabled = true;
-    try {
-        await api('/api/packages/export', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ subject: subject.name,
-                                   package_name: name.trim() || null }),
-        });
-    } catch (e) {
-        btn.disabled = false;
-        toast(`Export failed: ${e.message}`, 'err');
-        return;
-    }
-
-    for (;;) {
-        await new Promise(r => setTimeout(r, 700));
-        let st;
-        try {
-            st = await api('/api/packages/export/progress'
-                + `?subject=${encodeURIComponent(subject.name)}`);
-        } catch (e) { continue; }
-        btn.textContent = `Exporting ${Math.round(st.pct || 0)}%`;
-        if (st.status === 'done') {
-            toast(`Wrote ${st.image_count} images to ${st.package_dir}`, 'ok');
-            break;
-        }
-        if (st.status === 'failed') {
-            toast(`Export failed: ${st.error || 'unknown error'}`, 'err');
-            break;
-        }
-    }
-    btn.disabled = false;
-    btn.textContent = 'Export for labeling';
-}
-
 // ── Distance trace ───────────────────────────────────────────────────────
 
 /* What the trace plots.
@@ -1883,7 +1836,6 @@ async function init() {
     el('nextPointBtn').addEventListener('click', goToNextPoint);
     el('selGo').addEventListener('click', selectionPanelGo);
     el('selSkip').addEventListener('click', selectionPanelSkip);
-    el('exportBtn').addEventListener('click', exportForLabeling);
     const mpCb = el('showMpCb');
     mpCb.checked = showMp;
     mpCb.addEventListener('change', () => { showMp = mpCb.checked; render(); });
