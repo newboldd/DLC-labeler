@@ -607,4 +607,57 @@ def load_selection(subject_name: str) -> dict | None:
         return None
     if not str(payload.get("schema", "")).startswith("dlc-labeler-selection/"):
         return None
-    return payload
+    return _localise(subject_name, payload)
+
+
+def _localise(subject_name: str, payload: dict) -> dict:
+    """Re-derive each frame's global number on this machine.
+
+    A selection names its frames twice: by trial and local frame, which
+    is a fact about the recording, and by global frame, which is a
+    position in whoever wrote it had of that subject's trials.  Global
+    numbering runs across the trials in order, so it is wrong the moment
+    the reader holds a different set of them -- and a target frame
+    quietly pointing somewhere else is worse than one that is missing.
+
+    So the local pair wins and the global number is recomputed here.
+    Frames naming a trial this machine does not have are dropped: they
+    cannot be labeled and would not be exported, so showing them as
+    targets would only promise work that cannot be done.  A file written
+    with no global numbers at all -- by hand, or by a script from a
+    labeled-data sidecar -- therefore loads correctly.
+    """
+    frames = payload.get("frames") or []
+    if not frames:
+        return payload
+    trials = {t["trial_name"]: (i, t)
+              for i, t in enumerate(build_trial_map(subject_name))}
+    if not trials:
+        return payload
+
+    kept, dropped = [], 0
+    for frame in frames:
+        hit = trials.get(frame.get("trial_name"))
+        if hit is None:
+            dropped += 1
+            continue
+        idx, trial = hit
+        local = frame.get("local_frame")
+        if local is None:
+            local = int(frame.get("global_frame", 0)) - int(trial["start_frame"])
+        local = int(local)
+        if local < 0 or local >= int(trial["frame_count"]):
+            dropped += 1
+            continue
+        out = dict(frame)
+        out["local_frame"] = local
+        out["trial_idx"] = idx
+        out["global_frame"] = int(trial["start_frame"]) + local
+        kept.append(out)
+
+    if dropped:
+        logger.info("%s: %d selected frame(s) name trials this machine does "
+                    "not have; showing the %d it does",
+                    subject_name, dropped, len(kept))
+    kept.sort(key=lambda f: f["global_frame"])
+    return {**payload, "frames": kept}

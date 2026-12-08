@@ -67,26 +67,53 @@ def load_calibration(yaml_path: str) -> dict:
     }
 
 
+def _assignment_files() -> list[str]:
+    """Where camera_assignments.yaml may live, most portable first.
+
+    The data directory comes first because that is the folder that
+    travels: which rig a recording was made on is a fact about the
+    recording, so it has to be able to arrive with it rather than being
+    re-entered on every machine that opens it.  The calibration
+    directory stays as a fallback for installs that already set one.
+    """
+    settings = get_settings()
+    data_dir = settings.dlc_path
+    places = [str(data_dir / "camera_assignments.yaml")]
+    # Whoever assembles the folder decides what to call the folder the
+    # calibrations sit in, and has no reason to guess ours, so look one
+    # level down as well rather than make the file invisible for being
+    # in camera_calibration/ instead of calibration/.
+    try:
+        places.extend(sorted(str(p) for p in
+                             data_dir.glob("*/camera_assignments.yaml")))
+    except OSError:
+        pass
+    calib_dir = settings.calibration_dir or str(DATA_DIR / "calibration")
+    places.append(os.path.join(calib_dir, "camera_assignments.yaml"))
+    return places
+
+
 def _load_camera_assignments() -> dict:
-    """Load calibration/camera_assignments.yaml (cached)."""
+    """Load camera_assignments.yaml (cached)."""
     global _camera_assignments
     if _camera_assignments is not None:
         return _camera_assignments
 
-    settings = get_settings()
-    calib_dir = settings.calibration_dir
-    if not calib_dir:
-        calib_dir = str(DATA_DIR / "calibration")
-
-    yaml_path = os.path.join(calib_dir, 'camera_assignments.yaml')
-    if not os.path.exists(yaml_path):
-        raise FileNotFoundError(
-            f"camera_assignments.yaml not found at {yaml_path}. "
-            "Configure calibration_dir in Settings."
-        )
-    with open(yaml_path) as f:
-        _camera_assignments = yaml.safe_load(f)
-    return _camera_assignments
+    tried = _assignment_files()
+    for yaml_path in tried:
+        if not os.path.exists(yaml_path):
+            continue
+        with open(yaml_path) as f:
+            data = yaml.safe_load(f) or {}
+        # Calibration paths in the file are relative to the folder the
+        # file is in, so a data directory carrying its own calibration/
+        # resolves without anybody editing paths.
+        data["_base_dir"] = os.path.dirname(yaml_path)
+        _camera_assignments = data
+        return _camera_assignments
+    raise FileNotFoundError(
+        "camera_assignments.yaml not found. Looked in: " + ", ".join(tried)
+    )
 
 
 def _resolve_calibration_path(stored_path: str) -> str | None:
@@ -142,6 +169,96 @@ def _load_from_settings_calibrations(camera_name: str) -> dict | None:
     return _calib_cache[camera_name]
 
 
+def camera_for_trial(subject_name: str, trial_name: str | None = None) -> str | None:
+    """Which rig a recording was made on, by name, or None.
+
+    Most specific wins: this video, then this subject, then the
+    subject's prefix.  ``trial_overrides`` is keyed by the video stem --
+    ``Con01_R3`` -- because a subject recorded across two rigs is the
+    case a per-subject assignment cannot express, and silently
+    triangulating one trial with the other rig's geometry produces
+    millimetres that look entirely reasonable and are wrong.
+    """
+    try:
+        assignments = _load_camera_assignments()
+    except FileNotFoundError:
+        return None
+
+    if trial_name:
+        name = assignments.get("trial_overrides", {}).get(trial_name)
+        if name:
+            return name
+
+    match = re.match(r'([A-Za-z]+\d*)', subject_name)
+    subject = match.group(1) if match else subject_name
+    name = assignments.get("subject_overrides", {}).get(subject)
+    if name:
+        return name
+
+    prefix_match = re.match(r'([A-Za-z]+)', subject)
+    if prefix_match:
+        return assignments.get("prefix_defaults", {}).get(prefix_match.group(1))
+    return None
+
+
+def get_calibration_for_trial(subject_name: str,
+                              trial_name: str | None = None) -> dict | None:
+    """The stereo calibration for one recording.
+
+    Same lookup as the subject-level one, with the video consulted
+    first.  Falls back to it entirely when nothing names this trial.
+    """
+    if trial_name:
+        name = None
+        try:
+            name = (_load_camera_assignments()
+                    .get("trial_overrides", {}).get(trial_name))
+        except FileNotFoundError:
+            pass
+        if name:
+            calib = _load_from_settings_calibrations(name)
+            if calib is not None:
+                return calib
+            calib = _load_named_calibration(name)
+            if calib is not None:
+                return calib
+    return get_calibration_for_subject(subject_name)
+
+
+def _load_named_calibration(camera_name: str) -> dict | None:
+    """A calibration named in the assignments file's `cameras` section."""
+    try:
+        assignments = _load_camera_assignments()
+    except FileNotFoundError:
+        return None
+    if camera_name in _calib_cache:
+        return _calib_cache[camera_name]
+    entry = (assignments.get("cameras") or {}).get(camera_name)
+    if not entry:
+        logger.warning("Camera '%s' not in the cameras section", camera_name)
+        return None
+    rel = entry["calibration"] if isinstance(entry, dict) else entry
+    # Beside the assignments file first, then DATA_DIR, so a data
+    # directory that brought its own calibration/ works untouched.
+    # The paths inside the file are written relative to something the
+    # author had in mind -- its own folder, that folder's parent, or the
+    # data directory root.  Try each rather than require one.
+    here = assignments.get("_base_dir") or ""
+    bases = [here, os.path.dirname(here) if here else "",
+             str(get_settings().dlc_path), str(DATA_DIR)]
+    for base in bases:
+        path = os.path.join(base, rel) if base else rel
+        if not os.path.exists(path) and base:
+            # ...and if the folder was flattened, by basename alone.
+            path = os.path.join(base, os.path.basename(rel))
+        if os.path.exists(path):
+            _calib_cache[camera_name] = load_calibration(path)
+            logger.info("Loaded calibration for %s: %s", camera_name, path)
+            return _calib_cache[camera_name]
+    logger.warning("Calibration file not found for %s: %s", camera_name, rel)
+    return None
+
+
 def get_calibration_for_subject(subject_name: str) -> dict | None:
     """Load the correct stereo calibration for a subject.
 
@@ -187,22 +304,7 @@ def get_calibration_for_subject(subject_name: str) -> dict | None:
         logger.warning(f"No camera assignment for subject '{subject_name}'")
         return None
 
-    # Load calibration (cached by camera name)
-    if camera_name not in _calib_cache:
-        cameras = assignments.get('cameras', {})
-        if camera_name not in cameras:
-            logger.warning(f"Camera '{camera_name}' not in cameras section")
-            return None
-        calib_rel_path = cameras[camera_name]['calibration']
-        # Resolve relative to project dir (calibration paths are relative to project root)
-        calib_path = os.path.join(str(DATA_DIR), calib_rel_path)
-        if not os.path.exists(calib_path):
-            logger.warning(f"Calibration file not found: {calib_path}")
-            return None
-        _calib_cache[camera_name] = load_calibration(calib_path)
-        logger.info(f'Loaded calibration for {camera_name}: {calib_path}')
-
-    return _calib_cache[camera_name]
+    return _load_named_calibration(camera_name)
 
 
 def triangulate_points(pts_L: np.ndarray, pts_R: np.ndarray,

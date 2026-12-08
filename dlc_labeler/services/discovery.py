@@ -1,6 +1,7 @@
 """Scan dlc/ directories to infer subject state from filesystem artifacts."""
 from __future__ import annotations
 
+import csv
 import glob
 import os
 import re
@@ -156,14 +157,33 @@ def _get_camera_name(dlc_path: Path) -> str | None:
 
 
 def _count_labeled_frames(dlc_path: Path) -> int:
-    """Count total labeled frames across all labeled-data subdirs."""
+    """How many labeled images a subject has, across every round.
+
+    Counted from the CollectedData CSV first and the PNGs only second.
+    The CSV is the record of what was labeled; the images are a copy of
+    the frames it points at, and a data directory assembled to be shared
+    is often sent without them -- they are the bulky, re-creatable half.
+    Counting pictures made a folder holding six hundred placed points
+    read as an unlabeled subject.
+    """
     labeled_dir = dlc_path / "labeled-data"
     if not labeled_dir.exists():
         return 0
     count = 0
-    for subdir in labeled_dir.iterdir():
-        if subdir.is_dir():
-            count += len(list(subdir.glob("img*.png")))
+    for subdir in sorted(labeled_dir.iterdir()):
+        if not subdir.is_dir():
+            continue
+        csv_path = subdir / "CollectedData_labels.csv"
+        if csv_path.is_file():
+            try:
+                with open(csv_path, newline="") as f:
+                    rows = sum(1 for row in csv.reader(f)
+                               if len(row) > 3 and row[2].strip())
+                count += rows
+                continue
+            except OSError:
+                pass
+        count += len(list(subdir.glob("img*.png")))
     return count
 
 

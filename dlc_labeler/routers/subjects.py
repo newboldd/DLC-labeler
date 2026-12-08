@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException, Query
 from ..config import get_settings
 from ..db import get_db_ctx
 from ..models import STAGE_INDEX, SubjectCreate, SubjectUpdate
+from ..services.mediapipe_data import trial_dir_for
 from ..services.discovery import (
     _count_labeled_frames, _find_deidentified_videos, _find_videos,
     _has_labeled_data, _has_mediapipe, _has_snapshots, infer_stage,
@@ -168,7 +169,7 @@ def get_subject(subject_id: int) -> dict:
     trial_status = []
     for t in trials:
         stem = t["trial_name"]
-        trial_dir = dlc_path / stem
+        trial_dir = trial_dir_for(dlc_path, stem)
         trial_status.append({
             "name": stem,
             "frame_count": t["frame_count"],

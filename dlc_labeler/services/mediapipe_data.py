@@ -13,11 +13,12 @@ it is not a dependency of this app.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import numpy as np
 
 from ..config import get_settings
-from .calibration import get_calibration_for_subject, triangulate_points
+from .calibration import get_calibration_for_trial, triangulate_points
 from .video import build_trial_map
 
 logger = logging.getLogger(__name__)
@@ -35,8 +36,43 @@ MEDIAPIPE_NPZ = "mediapipe.npz"
 BODYPART_JOINTS = {"thumb": THUMB_TIP, "index": INDEX_TIP}
 
 
-def trial_npz_path(subject_name: str, trial_name: str):
-    return get_settings().dlc_path / subject_name / trial_name / MEDIAPIPE_NPZ
+def _trial_key(name: str) -> str:
+    """The trial part of a ``{Subject}_{Trial}`` name, lowercased."""
+    return name.split("_", 1)[1].lower() if "_" in name else name.lower()
+
+
+def trial_dir_for(subject_dir: Path, trial_name: str) -> Path:
+    """The folder holding this trial's npz files, with one fallback.
+
+    The folder is supposed to be named after the video stem, so
+    ``Test_R1.mp4`` wants ``Test/Test_R1/``.  A folder named for the
+    *recording* rather than the copy (``Test01_R1``) is the mistake
+    people actually make when handing a data folder on, and it fails
+    silently: no landmarks, no error, nothing to see.  So when the exact
+    name is missing we accept a sibling whose trial part matches — and
+    only when exactly one does, because two candidates mean we would be
+    guessing which recording this video is.
+    """
+    exact = subject_dir / trial_name
+    if (exact / MEDIAPIPE_NPZ).is_file():
+        return exact
+    want = _trial_key(trial_name)
+    try:
+        near = [d for d in sorted(subject_dir.iterdir())
+                if d.is_dir() and _trial_key(d.name) == want
+                and (d / MEDIAPIPE_NPZ).is_file()]
+    except OSError:
+        return exact
+    if len(near) == 1:
+        logger.info("Using %s for trial %s (the folder is not named after "
+                    "the video stem)", near[0], trial_name)
+        return near[0]
+    return exact
+
+
+def trial_npz_path(subject_name: str, trial_name: str) -> Path:
+    subject_dir = get_settings().dlc_path / subject_name
+    return trial_dir_for(subject_dir, trial_name) / MEDIAPIPE_NPZ
 
 
 def load_trial(subject_name: str, trial_name: str) -> dict | None:
@@ -114,7 +150,16 @@ def recompute_distance_for_frame(subject_name: str, frame_num: int,
     """
     settings = get_settings()
     cam_names = settings.camera_names
-    calib = get_calibration_for_subject(subject_name)
+    # The calibration of the trial this frame is in, not the subject's:
+    # a subject recorded across two rigs would otherwise have half its
+    # millimetres computed from the other rig's geometry, and they would
+    # look perfectly reasonable.
+    trial_name = None
+    for trial in build_trial_map(subject_name):
+        if int(trial["start_frame"]) <= frame_num <= int(trial["end_frame"]):
+            trial_name = trial["trial_name"]
+            break
+    calib = get_calibration_for_trial(subject_name, trial_name)
     mp_data = load_subject_landmarks(subject_name)
 
     def coords(side_idx: int, bodypart: str):

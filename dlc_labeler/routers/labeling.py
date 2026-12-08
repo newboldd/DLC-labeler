@@ -26,7 +26,8 @@ from ..models import (
 from ..services.calibration import get_calibration_for_subject
 from ..services.discovery import _count_labeled_frames, _has_mediapipe
 from ..services.labels import commit_labels_to_dlc
-from ..services.mediapipe_data import recompute_distance_for_frame
+from ..services.mediapipe_data import (recompute_distance_for_frame,
+                                       trial_npz_path)
 from ..services.video import (
     _deidentified_path, _get_no_face_videos, build_trial_map, extract_frame,
 )
@@ -363,8 +364,7 @@ def get_trial_mp(session_id: int, trial_idx: int) -> dict:
         "distances": None,
     }
 
-    npz_path = (settings.dlc_path / subject_name / trial["trial_name"]
-                / MEDIAPIPE_NPZ)
+    npz_path = trial_npz_path(subject_name, trial["trial_name"])
     if not npz_path.exists():
         return out
     try:
